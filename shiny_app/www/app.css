@@ -1,0 +1,68 @@
+/* cyclotraj explorer: small layout and accessibility rules. */
+
+/* Penn logo: full-colour official logo on a small white chip, in both themes
+   (the brand logo is shown on white; never recoloured or filtered). */
+.penn-logo { display: block; box-sizing: content-box; height: 22px; width: auto;
+  background: #fff; padding: 5px 10px; border-radius: 6px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 0 0 1px rgba(0, 0, 0, .04); }
+.navbar a:has(> .penn-logo) { display: flex; align-items: center; margin-left: .5rem; }
+.navbar a:has(> .penn-logo):focus-visible { outline: 2px solid #fff; outline-offset: 2px;
+  border-radius: 8px; }
+[data-bs-theme="dark"] .penn-logo { background: #fff;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 1px 3px rgba(0, 0, 0, .5); }
+
+/* Info icons: visible focus ring for keyboard users. */
+.info-tip { cursor: help; color: var(--bs-secondary-color); }
+.info-tip:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px;
+  border-radius: 50%; }
+
+/* Inline controls wrap instead of overflowing at phone width. */
+.controls-row > * { min-width: 0; }
+.controls-row .form-group, .controls-row .shiny-input-container { margin-bottom: 0; }
+.controls-row .shiny-options-group { display: flex; flex-wrap: wrap; column-gap: 1rem; }
+
+/* Heatmap tiles are clickable. */
+#overview-heatmap { cursor: pointer; }
+
+.template-table td, .template-table th { white-space: nowrap; }
+.val-item { min-width: 6rem; }
+.how-to-read .accordion-button { padding-top: .45rem; padding-bottom: .45rem; font-weight: 600; }
+/* Export downloads while settings differ from the last fit (www/export.js). */
+a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
+
+/* Plots that keep their own height inside fillable cards (fixed_plot()). */
+.fixed-plot { min-height: 220px; flex: none; }
+.fixed-plot .shiny-plot-output { flex: none; }
+/* Figure 3 view: horizontal scroll below its minimum width instead of squashing. */
+.fig3-scroll { overflow-x: auto; flex: none; }
+
+/* Initial-load overlay (www/loading.js). */
+#cyclo-loading { position: fixed; inset: 0; z-index: 2000; display: flex;
+  align-items: center; justify-content: center; flex-direction: column; gap: 0.9rem;
+  background: var(--bs-body-bg); color: var(--bs-body-color);
+  transition: opacity 0.35s ease; }
+#cyclo-loading.cyclo-loading-hide { opacity: 0; pointer-events: none; }
+#cyclo-loading .spinner-border { width: 3rem; height: 3rem; color: var(--bs-primary); }
+[data-bs-theme="dark"] #cyclo-loading .spinner-border { color: #4FB3A9; }
+
+/* reactable: rows of tables with a sticky column get the classes
+   rt-tr-striped-sticky / rt-tr-highlight-sticky, whose opaque backgrounds are
+   hard-coded near-white by reactable and ignore the theme's stripedColor /
+   highlightColor. Match them to cyclo_reactable_theme() (R/tables.R). */
+.reactable .rt-tr.rt-tr-striped-sticky { background-color: #f6f8f9 !important; }
+.reactable .rt-tr.rt-tr-highlight-sticky:hover { background-color: #eaf2f1 !important; }
+[data-bs-theme="dark"] .reactable .rt-tr.rt-tr-striped-sticky { background-color: #2C3034 !important; }
+[data-bs-theme="dark"] .reactable .rt-tr.rt-tr-highlight-sticky:hover { background-color: #33393E !important; }
+/* One-line cells with an ellipsis (long unit IDs in the Data preview). */
+.cell-ellipsis { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Dark-mode toggle: draw the sun/moon icon white on the teal navbar in both themes. */
+.navbar bslib-input-dark-mode { --text-1: #fff !important; --text-2: #fff !important; }
+
+/* Inactivity timeout overlay (www/idle.js). */
+#idle-overlay { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center;
+  justify-content: center; background: rgba(0, 0, 0, .55); }
+#idle-overlay .idle-box { background: var(--bs-body-bg, #fff); color: var(--bs-body-color, #212529);
+  padding: 1.5rem 2rem; border-radius: 8px; max-width: 420px; text-align: center;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .3); }
+#idle-overlay h2 { font-size: 1.25rem; margin-bottom: .5rem; }

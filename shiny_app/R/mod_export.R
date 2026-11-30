@@ -1,0 +1,94 @@
+# =============================================================================
+# Export and reproducibility: 'Download all' (sidebar) and the Export tab.
+# Definitions only.
+# =============================================================================
+
+mod_export_button <- function(id) {
+  shiny::downloadButton(shiny::NS(id, "dl_all"), "Download all (ZIP)",
+                        class = "btn-outline-primary btn-sm w-100", icon = shiny::icon("file-zipper"))
+}
+
+mod_export_ui <- function(id) {
+  ns <- shiny::NS(id)
+  dl <- function(nm, label, icon) shiny::downloadButton(ns(nm), label, class = "btn-sm",
+                                                        icon = shiny::icon(icon))
+  bslib::nav_panel("Export", icon = fontawesome::fa("file-export"), value = "export",
+    bslib::layout_columns(col_widths = c(5, 7),
+      bslib::card(
+        bslib::card_header(fontawesome::fa("box-archive"), " Bundles"),
+        bslib::card_body(
+          shiny::p(class = "small", "The ZIP holds every table (CSV, stacked across",
+            "trajectories), every figure (PNG and PDF), settings.txt, a self-contained",
+            "reproduce.R and a methods paragraph. Building it renders all figures and",
+            "takes a few seconds."),
+          shiny::div(class = "d-flex flex-wrap gap-2",
+            dl("dl_zip", "All (ZIP)", "file-zipper"),
+            dl("dl_xlsx", "All tables (XLSX)", "file-excel"),
+            dl("dl_repro", "reproduce.R", "code"),
+            dl("dl_methods", "Methods (TXT)", "file-lines"),
+            dl("dl_methods_tex", "Methods (LaTeX)", "file-code")),
+          shiny::hr(),
+          shiny::tags$b("Settings"),
+          shiny::verbatimTextOutput(ns("settings")))),
+      bslib::card(
+        bslib::card_header(fontawesome::fa("file-lines"), " Methods paragraph (paste-ready)"),
+        bslib::card_body(
+          shiny::uiOutput(ns("methods")),
+          bslib::accordion(open = FALSE,
+            bslib::accordion_panel("reproduce.R preview",
+              shiny::verbatimTextOutput(ns("repro"))))))))
+}
+
+mod_export_server <- function(id, fit, rule, settings) {
+  shiny::moduleServer(id, function(input, output, session) {
+    res <- fit$analysis
+    # Settings describe what was fitted only when the fit is current.
+    stem <- function(what, ext) paste0(export_stem(settings(), what), "_", rule(), ".", ext)
+
+    output$settings <- shiny::renderText(paste(settings_lines(settings(), res(), rule()), collapse = "\n"))
+    output$methods <- shiny::renderUI({
+      shiny::tagList(
+        if (isTRUE(fit$stale())) shiny::div(class = "small text-warning mb-1", role = "status",
+          fontawesome::fa("triangle-exclamation", a11y = "deco"),
+          " Settings changed since the last fit, so this paragraph describes the last fit and every download is disabled. Press Fit models to update and re-enable them."),
+        shiny::p(methods_text(res(), settings(), rule())))
+    })
+
+    # Disable every download (Export tab and sidebar) while the fit is stale.
+    dl_ids <- c("dl_all", "dl_zip", "dl_xlsx", "dl_repro", "dl_methods", "dl_methods_tex")
+    downloads_disabled <- shiny::reactive(isTRUE(fit$stale()))
+    shiny::observe({
+      session$sendCustomMessage("cyclotraj-dl-toggle",
+        list(ids = session$ns(dl_ids), disabled = downloads_disabled()))
+    })
+    # Server-side guard as well, in case a stale link is followed anyway.
+    not_stale <- function() shiny::validate(shiny::need(!downloads_disabled(),
+      "Settings changed since the last fit: press Fit models before exporting."))
+    output$repro <- shiny::renderText(reproduce_script(settings(), rule()))
+
+    zip_handler <- function() shiny::downloadHandler(
+      filename = function() stem("cyclotraj_export", "zip"),
+      content = function(f) {
+        not_stale()
+        shiny::withProgress(message = "Building export", value = 0.3,
+                            write_export_zip(res(), settings(), f, rule()))
+      },
+      contentType = "application/zip")
+    output$dl_all <- zip_handler()
+    output$dl_zip <- zip_handler()
+    output$dl_xlsx <- shiny::downloadHandler(
+      filename = function() stem("cyclotraj_tables", "xlsx"),
+      content = function(f) { not_stale(); write_export_xlsx(res(), settings(), f, rule()) })
+    output$dl_repro <- shiny::downloadHandler(filename = function() "reproduce.R",
+      content = function(f) { not_stale(); writeLines(reproduce_script(settings(), rule()), f) })
+    output$dl_methods <- shiny::downloadHandler(
+      filename = function() stem("methods_text", "txt"),
+      content = function(f) { not_stale(); writeLines(methods_text(res(), settings(), rule()), f) })
+    output$dl_methods_tex <- shiny::downloadHandler(
+      filename = function() stem("methods_text", "tex"),
+      content = function(f) {
+        not_stale(); writeLines(methods_text(res(), settings(), rule(), latex = TRUE), f)
+      })
+    list(downloads_disabled = downloads_disabled)
+  })
+}

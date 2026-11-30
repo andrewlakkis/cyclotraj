@@ -1,0 +1,227 @@
+# =============================================================================
+# Constants and small formatting helpers shared by every module.
+# Definitions only: Shiny sources this file automatically (no side effects).
+# =============================================================================
+
+# Default column mapping (the bundled synthetic example in the cyclotraj package).
+DEFAULT_COLS <- list(clone = "clone_id", patient = "patient_alias",
+                     treatment = "treatment", timepoint = "timepoint",
+                     count = "n", total = "n_tcells_tp", trajectory = "k")
+
+# Raw treatment code -> display label and colour (Okabe-Ito). The codes are
+# those of immune checkpoint blockade studies; they only relabel uploaded data
+# that uses them. Any other arm (such as the synthetic example's arm_A to arm_D)
+# keeps its raw name and takes a colour from arm_palette().
+ARM_MAP <- data.frame(
+  code   = c("aCTLA-4", "aPD1", "aPD-1 (naive)", "aPD-1 naive", "Combination"),
+  label  = c("anti-CTLA-4", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
+             "anti-PD-1 (naive)", "Combination"),
+  colour = c("#4D4D4D", "#0072B2", "#009E73", "#009E73", "#D95F02"),
+  stringsAsFactors = FALSE
+)
+
+# Null/empty-default operator. Deliberately NOT named `%||%`, so base R's
+# operator (R >= 4.4) is never shadowed.
+`%|0|%` <- function(a, b) {
+  if (is.null(a) || length(a) == 0 || (is.character(a) && !nzchar(a[1])) ||
+      (length(a) == 1 && is.na(a))) b else a
+}
+
+# Display label for raw arm codes; unknown arms keep their raw value. The
+# reference level gets " (reference)" appended.
+arm_label <- function(x, ref = NULL) {
+  x <- as.character(x)
+  out <- ARM_MAP$label[match(x, ARM_MAP$code)]
+  out[is.na(out)] <- x[is.na(out)]
+  if (!is.null(ref) && length(ref) == 1 && !is.na(ref)) {
+    is_ref <- !is.na(x) & x == ref
+    out[is_ref] <- paste0(out[is_ref], " (reference)")
+  }
+  out
+}
+
+# ---- arm display order ---------------------------------------------------------
+# One fixed display order for legends, Figure 3 rows, heatmap columns, tables
+# and selectors: the reference arm first, then these labels in this order,
+# then any other arm in natural order. Display only: the factor levels (and so
+# the reference) used for fitting are never changed.
+ARM_DISPLAY_ORDER <- c("Combination", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
+                       "anti-CTLA-4")
+
+arm_display_order <- function(levels, ref = NULL) {
+  levels <- unique(as.character(levels))
+  levels <- levels[!is.na(levels)]
+  if (!length(levels)) return(character(0))
+  first <- if (!is.null(ref) && length(ref) == 1 && isTRUE(ref %in% levels)) ref else character(0)
+  rest <- setdiff(levels, first)
+  rank <- match(arm_label(rest), ARM_DISPLAY_ORDER)
+  known <- rest[!is.na(rank)][order(rank[!is.na(rank)])]
+  c(first, known, natural_order(rest[is.na(rank)]))
+}
+
+# Sort a data frame's rows by the display order of its arm column (stable, so
+# the existing order within an arm, e.g. by model or week, is kept).
+order_by_arm <- function(df, arm_col, ref = NULL, levels = NULL) {
+  if (is.null(df) || !nrow(df)) return(df)
+  a <- as.character(df[[arm_col]])
+  ord <- arm_display_order(if (is.null(levels)) a else c(levels, a), ref)
+  out <- df[order(match(a, ord)), , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# Default reference arm for a set of raw arm values: aCTLA-4 or any
+# anti-CTLA-4 synonym (case-insensitive, ignoring spaces, hyphens, underscores
+# and dots: aCTLA-4, anti-CTLA-4, CTLA4, ipi, ipilimumab), else the first arm
+# in natural order.
+CTLA4_SYNONYMS <- c("actla4", "antictla4", "ctla4", "ipi", "ipilimumab")
+default_reference_arm <- function(v) {
+  v <- unique(as.character(v)); v <- v[!is.na(v) & nzchar(v)]
+  if (!length(v)) return(NULL)
+  if ("aCTLA-4" %in% v) return("aCTLA-4")
+  key <- gsub("[[:space:]_.-]", "", tolower(v))
+  hit <- v[key %in% CTLA4_SYNONYMS]
+  if (length(hit)) return(natural_order(hit)[1])
+  natural_order(v)[1]
+}
+
+# Colours keyed by raw code. Unknown arms take hcl.colors(n, "Dark 3"),
+# assigned in natural order so the order of `levels` does not change them.
+# dark = TRUE: the reference grey #4D4D4D has a contrast of only about 1.9:1
+# against the dark background #1D1F21 (below the 3:1 minimum for graphics), so
+# in dark mode only it is lightened to #9A9A9A (about 6:1). All other arm
+# colours are identical in both modes.
+arm_palette <- function(levels, dark = FALSE) {
+  levels <- unique(as.character(levels))
+  out <- ARM_MAP$colour[match(levels, ARM_MAP$code)]
+  miss <- is.na(out)
+  if (any(miss)) {
+    unk <- natural_order(levels[miss])
+    out[miss] <- grDevices::hcl.colors(length(unk), palette = "Dark 3")[match(levels[miss], unk)]
+  }
+  if (isTRUE(dark)) out[!is.na(out) & toupper(out) == "#4D4D4D"] <- DARK_REF_GREY
+  stats::setNames(out, levels)
+}
+
+# ---- dark mode -----------------------------------------------------------------
+DARK_BG <- "#1D1F21"        # bslib (Bootstrap 5) dark body background
+DARK_PANEL <- "#26292C"     # slightly lighter sheet for tables
+DARK_INK <- "#E6E8EA"       # light text on DARK_BG
+DARK_GRID <- "#3A3F44"      # gridlines on DARK_BG
+DARK_REF_GREY <- "#9A9A9A"  # reference arm colour in dark mode (see arm_palette)
+
+# WCAG relative luminance and contrast ratio of two hex colours.
+rel_luminance <- function(hex) {
+  v <- grDevices::col2rgb(hex)[, 1] / 255
+  v <- ifelse(v <= 0.03928, v / 12.92, ((v + 0.055) / 1.055)^2.4)
+  sum(c(0.2126, 0.7152, 0.0722) * v)
+}
+contrast_ratio <- function(a, b) {
+  l <- sort(c(rel_luminance(a), rel_luminance(b)), decreasing = TRUE)
+  (l[1] + 0.05) / (l[2] + 0.05)
+}
+
+# Named vector for selectInput: names are display labels, values are raw codes,
+# in the arm display order.
+arm_choices <- function(levels, ref = NULL) {
+  levels <- arm_display_order(levels, ref)
+  stats::setNames(levels, arm_label(levels, ref))
+}
+
+# Badge fill with white text at WCAG AA (4.5:1): the arm colour itself when it
+# already passes, otherwise the same hue darkened just enough (#009E73 becomes
+# about #008460, #D95F02 about #C15401), so chips stay recognisable.
+badge_fill <- function(hex, min_ratio = 4.6) {
+  rgb0 <- grDevices::col2rgb(hex)[, 1]
+  for (s in seq(1, 0.2, by = -0.01)) {
+    col <- grDevices::rgb(t(rgb0 * s), maxColorValue = 255)
+    if (contrast_ratio(col, "#FFFFFF") >= min_ratio) return(col)
+  }
+  "#000000"
+}
+
+# Mixed numeric sort ("Traj 2" before "Traj 10").
+natural_order <- function(x) {
+  x <- unique(as.character(x))
+  if (!length(x)) return(x)
+  num <- suppressWarnings(as.numeric(regmatches(x, regexpr("[0-9]+(\\.[0-9]+)?", x))))
+  key_num <- rep(NA_real_, length(x))
+  has <- grepl("[0-9]", x)
+  key_num[has] <- num
+  prefix <- sub("[0-9].*$", "", x)
+  x[order(prefix, key_num, x, na.last = TRUE)]
+}
+
+# P formatting as in the Figure 3 view: "< 0.001", otherwise 2 significant figures.
+fmt_p <- function(p) {
+  p <- suppressWarnings(as.numeric(p))
+  out <- formatC(signif(p, 2), format = "fg", digits = 2, flag = "#")
+  out <- sub("\\.$", "", trimws(out))
+  out[!is.na(p) & p < 0.001] <- "< 0.001"
+  out[is.na(p)] <- "NA"
+  out
+}
+
+# Odds ratios / ratios of odds ratios: 2 decimals (3 significant when tiny).
+fmt_or <- function(x) {
+  x <- suppressWarnings(as.numeric(x))
+  out <- ifelse(abs(x) < 0.1, formatC(signif(x, 2), format = "fg", digits = 2),
+                formatC(x, format = "f", digits = 2))
+  out[is.na(x)] <- "NA"
+  trimws(out)
+}
+
+fmt_ci <- function(lo, hi) {
+  ifelse(is.na(lo) | is.na(hi), "NA", paste0(fmt_or(lo), " to ", fmt_or(hi)))
+}
+
+# Significance rule metadata.
+SIG_RULES <- c("Holm within model and trajectory" = "holm",
+               "Unadjusted" = "raw")
+rule_label <- function(rule) {
+  if (identical(rule, "raw")) "unadjusted P < 0.05" else "Holm P < 0.05"
+}
+# Legend keys for significance (sentence case).
+sig_legend <- function(rule) {
+  if (identical(rule, "raw")) "Unadjusted P < 0.05" else "Holm P < 0.05"
+}
+NOT_SIG_LABEL <- "Not significant"
+
+# Note shown wherever the package joint Wald test appears.
+JOINT_WALD_NOTE <- paste(
+  "The cyclotraj joint Wald test includes the baseline (week 0) treatment",
+  "difference, so it asks whether an arm differs in level and/or shape:",
+  "df = 2 (continuous) / 4 (DiD) with 4 timepoints. The interaction-only version",
+  "(df 1 / 3, shape only) is computed by the app; toggle to compare.")
+
+PATIENT_RE_NOTE <- paste(
+  "Patient random effect estimated at about 0; with treatment assigned per",
+  "patient, P values may be optimistic.")
+
+FREQ_YLAB <- "Typical-clone frequency (%)\n(random effects at 0)"
+SUBJECT_FREQ_YLAB <- "Typical-subject frequency (%)\n(random effects at 0)"
+
+# Words for the tracked unit: clones when units are nested in subjects, one
+# series per subject otherwise. n = 1 gives the singular.
+unit_noun <- function(structure = "nested", n = 2) {
+  subject <- identical(structure, "subject")
+  if (subject) { if (n == 1) "subject" else "subjects" }
+  else { if (n == 1) "clone" else "clones" }
+}
+
+# ---- subject-level demo and data sources ------------------------------------
+# Column mapping of the bundled synthetic subject-level demo.
+SUBJECT_DEMO_COLS <- list(clone = NULL, patient = "patient", treatment = "treatment",
+                          timepoint = "week", count = "marker_pos", total = "cells_total",
+                          trajectory = NULL)
+SUBJECT_DEMO_PATH <- file.path("data", "example_subject_level.csv")
+
+DATA_SOURCES <- c("Example data (synthetic)" = "example",
+                  "Subject-level demo (synthetic)" = "subject_demo",
+                  "Upload file" = "upload")
+
+# File-name safe text (no spaces or special characters).
+safe_filename <- function(x) gsub("[^A-Za-z0-9_.-]", "_", x)
+
+HOLM_RULE_TEXT <- "Holm-adjusted within model and trajectory"
+rule_text <- function(rule) if (identical(rule, "raw")) "unadjusted" else HOLM_RULE_TEXT
