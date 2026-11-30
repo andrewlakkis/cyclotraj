@@ -15,7 +15,7 @@ ok(arm_label("aCTLA-4", "aCTLA-4") == "anti-CTLA-4 (reference)", "arm_label refe
 ok(arm_label("Foo") == "Foo", "arm_label unknown arm keeps raw value")
 ok(natural_order(c("Traj 10", "Traj 2"))[1] == "Traj 2", "natural_order")
 ok(fmt_p(NA) == "NA", "fmt_p(NA)")
-ok(fmt_p(0.0004) == "< 0.001" && fmt_p(0.0354) == "0.035", "fmt_p values")
+ok(fmt_p(0.0004) == "< 0.001" && fmt_p(0.0456) == "0.046", "fmt_p values")
 g <- guess_columns(c("Clone_ID", "patient", "Arm", "Week", "count", "total"))
 ok(is.na(g$trajectory), "guess_columns: no trajectory column gives NA")
 ok(identical(g$clone, "Clone_ID") && identical(g$treatment, "Arm"), "guess_columns synonyms")
