@@ -74,21 +74,21 @@ localizes a non-linear one.
 
 Inference, per group:
 
-- **`joint_wald()`** — a multi-degree-of-freedom omnibus Wald test of all of an
+- **`joint_wald()`**: a multi-degree-of-freedom omnibus Wald test of all of an
   arm's coefficients at once, its baseline offset together with every
   treatment-by-time interaction (via `car::linearHypothesis`), as a screen
   before looking at individual coefficients. That is 2 df under the continuous
   encoding and 4 df under the difference-in-differences encoding here.
-- **`slope_contrasts()`** — pairwise comparisons of arms' slopes
+- **`slope_contrasts()`**: pairwise comparisons of arms' slopes
   (`emmeans::emtrends`), Tukey-adjusted.
-- **`did_contrasts()`** — a contrast of contrasts: the difference between two
+- **`did_contrasts()`**: a contrast of contrasts: the difference between two
   arms in their baseline-to-*t* change, Tukey-adjusted.
 - Every contrast carries an **effect size**, not just a *P*-value. Estimates are
   on the log-odds scale, so `exp(estimate)` is an odds ratio for the slope
   contrasts and a ratio of odds ratios for the DiD contrasts.
   `emm_means()` returns marginal proportions with 95% confidence limits and
   `predict_with_ci()` returns fitted curves with 95% bands.
-- **`glmm_diagnostics()`** — per-fit convergence, singularity, and variance
+- **`glmm_diagnostics()`**: per-fit convergence, singularity, and variance
   components, because with few subjects per arm the subject-level variance is
   often estimated at or near zero and you need to know that.
 
@@ -158,36 +158,65 @@ identifier or treatment label, missing or non-numeric counts, negative counts,
 
 ## Shiny app
 
-`shiny_app/` is a `bslib` dashboard over the same package functions, for
-exploring fits without writing R:
+`shiny_app/` is a `bslib` dashboard for running and reading the pipeline without
+writing R, on the bundled synthetic example or on an uploaded table:
 
 ```r
-install.packages(c("shiny", "bslib", "reactable", "fontawesome", "patchwork"))
-shiny::runApp("shiny_app")
+install.packages(c("shiny", "bslib", "ggplot2", "reactable", "fontawesome", "patchwork",
+                   "cachem", "rlang", "data.table", "readxl", "writexl", "zip", "ragg",
+                   "pkgload", "lme4", "emmeans", "car"))
+shiny::runApp("shiny_app")      # from the repository root
 ```
 
-![Overview tab: value boxes and the cross-group joint-Wald heatmap](docs/img/app-overview.png)
+If `cyclotraj` is not installed, the app loads the package source in `../cyclotraj`
+with `pkgload::load_all()`, so it runs from a fresh clone. The synthetic example's fit is
+precomputed (`shiny_app/data/example_fit.rds`), so the first load runs no model fits.
 
-The overview answers "which arms moved which groups" in one grid: each cell is a
-joint Wald test of one arm against the reference, shaded by significance, with a
-toggle between the two time encodings.
+![Overview tab: value boxes and the cross-group omnibus-test heatmap](docs/img/app-overview.png)
 
-![Explore tab: both model fits side by side with confidence bands](docs/img/app-explore.png)
+The overview answers "which arms moved which groups" in one grid: each cell is an
+omnibus Wald test of one arm against the reference, shaded by significance, with toggles
+for the time encoding and for the package test versus the interaction-only test. Clicking
+a cell opens that group in the Explore tab.
 
-Opening a group shows the two fits side by side over the observed unit
-trajectories, with the effect sizes, omnibus tests, contrasts, marginal means and
-diagnostics behind each heatmap cell on their own tabs.
+![Figure 3 view: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-figure3.png)
 
-Tabs: an overview with a cross-group omnibus-test heatmap (continuous/DiD
-toggle); a forest plot of one arm's effect across all groups; a per-group view
-with both model fits, confidence bands, a slope-contrast forest plot, marginal
-means, and significance-highlighted tables with CSV/PNG export; and a data tab
-previewing the prepared rows. The sidebar takes a **file upload with
-interactive column mapping** (CSV, TSV, Excel or `.rds`), so the app runs on a
-user's own data, not just the example. The app is a thin UI layer: all
-statistics come from the exported package functions, which is why the package is
-tested and the app is not duplicated logic. See `shiny_app/README.md` for a
-tab-by-tab description.
+The Figure 3 view is a two-row, publication-style summary of the whole fit: observed
+series and marginal means per arm on top, and below them each arm versus the reference
+over time (continuous-time line and difference-in-differences points), with
+significance and model-agreement tags.
+
+![Explore tab: both model fits with confidence bands](docs/img/app-explore.png)
+
+Tabs, in order: **Overview**; **Figure 3 view** (PNG/PDF download); **Explore a
+trajectory** (both model fits with 95% bands, the arm-versus-reference forest, every
+results table with CSV download, and diagnostics); **Across trajectories** (one arm's
+slope effect in every group); **Summary table** (one row per group, as CSV, XLSX or a
+LaTeX tabular); **Data** (validation summary, design checks, prepared rows); **Export**
+(a ZIP of all tables and figures, an XLSX workbook, a methods paragraph and a
+self-contained `reproduce.R` that refits the analysis from the data file with the
+app's settings); and **About**.
+
+The sidebar takes a file upload (CSV, TSV, Excel or `.rds`) with interactive column
+mapping, and handles two data structures: units nested in subjects (as in the example),
+or **one series per subject without units** (for example a flow cytometry proportion
+by patient), where a single subject random intercept is fitted; a synthetic
+subject-level demo is bundled. The sidebar also sets the **reference arm** and the
+**reference week** (the difference-in-differences baseline), an optional trajectory
+subset, a sensitivity switch that drops the subject random effect, and the
+**significance rule**: Holm adjustment within each model and trajectory (default) or
+unadjusted P values. A session idle for **1 hour** is closed by the browser, with a
+server-side backstop that closes sessions silent for 65 minutes. A dark-mode switch sits
+in the navigation bar.
+
+The models, joint Wald tests, contrasts, marginal means and fitted curves all come from
+the package. The app adds a thin inference layer on top of those fits, in
+`shiny_app/R/stats.R`: the effects versus the reference arm with **Holm adjustment**
+within each model and trajectory, an **interaction-only joint Wald test** (df 1 and 3)
+shown beside the package's `joint_wald()` (df 2 and 4, which also includes the
+reference-week difference), and the **model-agreement tags** (both, slope only, DiD
+only). The app's own checks in `shiny_app/tests/` cover that layer, and `reproduce.R`
+inlines it. See `shiny_app/README.md` for a tab-by-tab description.
 
 ## Tests and checks
 
@@ -228,7 +257,13 @@ cyclotraj/            the R package
   vignettes/          worked end-to-end example
   inst/extdata/       the synthetic example dataset
 data-raw/             make_example_data.R -- the seeded generator for that data
-shiny_app/            bslib dashboard (app.R + R/helpers.R)
+shiny_app/            bslib dashboard
+  app.R               package loading, theme, navigation, module wiring
+  R/                  modules (mod_*.R), app-side stats, plots, tables, export
+  www/                CSS and small JS helpers (idle timeout, plot sizing)
+  data/               precomputed fit of the synthetic example + synthetic subject-level demo
+  tools/              scripts that regenerate data/
+  tests/              app checks (Rscript) and a boot check
 .github/workflows/    R CMD check on push and pull request
 ```
 

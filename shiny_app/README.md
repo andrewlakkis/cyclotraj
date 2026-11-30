@@ -1,0 +1,222 @@
+# cyclotraj explorer (Shiny app)
+
+An interactive dashboard for the `cyclotraj` pipeline. It tests whether treatment groups
+differ in the longitudinal dynamics of tracked units, using two binomial generalized
+linear mixed models per trajectory group. T-cell clones tracked during cancer
+immunotherapy are the motivating application; any long-format table of counts out of
+sample totals over time fits the same framework. The bundled example data are
+**synthetic** (the package's `example_trajectories.csv`, arms `arm_A` to `arm_D`).
+
+## How to run
+
+From the repository root:
+
+```r
+install.packages(c("shiny", "bslib", "ggplot2", "reactable", "fontawesome", "patchwork",
+                   "cachem", "rlang", "data.table", "readxl", "writexl", "zip", "ragg",
+                   "pkgload", "lme4", "emmeans", "car"))
+shiny::runApp("shiny_app")
+```
+
+The app uses an installed `cyclotraj` if there is one, and otherwise loads the package
+source in `../cyclotraj` with `pkgload::load_all()`, so it runs from a fresh clone
+without installing the package first. The app never modifies the package.
+
+## Where the statistics come from
+
+Every model is fitted by the package (`cyclotraj::analyze_trajectory()`, which calls
+`fit_continuous()`, `fit_did()`, `joint_wald()`, `slope_contrasts()`,
+`did_contrasts()`, `emm_means()` and `glmm_diagnostics()`), and the fitted curves come
+from `cyclotraj::predict_with_ci()`. On top of those fits, `R/stats.R` computes a small
+amount of inference of its own:
+
+- **Effects versus the reference arm**: the treatment-by-time interaction coefficients
+  with Wald z tests and unadjusted 95% intervals, read from the package fits.
+- **Holm adjustment** of those effects within each model and trajectory (3 slope terms
+  and 9 difference-in-differences terms per trajectory on the example).
+- **An interaction-only joint Wald test** (df 1 continuous, df 3 difference-in-differences
+  with 4 timepoints), alongside the package's `joint_wald()`, which also includes the
+  reference-week arm difference (df 2 and 4).
+- **Model-agreement tags** (both, slope only, DiD only) and the per-trajectory summary
+  table.
+
+Those app-side functions are the ones the tests in `tests/` check, and `reproduce.R`
+(see Export) inlines them so that an exported analysis can be rerun without the app.
+
+## Tabs
+
+In navigation order:
+
+1. **Overview**: value boxes and a heatmap of omnibus Wald tests (trajectory by arm).
+   Toggles choose the model (continuous-time or difference-in-differences) and the test
+   (package joint Wald, or interaction-only). Click a tile to open that trajectory in
+   Explore. With "Upload file" selected and no file yet, Overview shows an empty-state
+   card that explains the format and offers a template.
+2. **Figure 3 view**: a two-row, publication-style figure rebuilt from the live fit: the
+   observed series with the marginal means per arm and week on top, and each arm versus
+   the reference (ratio of odds ratios over time, with significance and agreement tags)
+   below. It has an arm subset, a log-scale switch and PNG (300 dpi) or PDF downloads.
+3. **Explore a trajectory**, with four sub-tabs:
+   - *Fits*: both model fits (coloured by arm; solid line for continuous-time, dashed
+     line with weekly points for difference-in-differences) and the marginal means,
+     with a log-scale switch (on by default).
+   - *Effects*: the arm-versus-reference forest (odds ratio per week and ratio of ORs
+     per week), the ratio of ORs by week, and the two versus-reference tables.
+   - *Tables*: a selector over the omnibus tests, slopes (all pairs), DiD (all pairs),
+     marginal means and effects tables, each with a CSV download.
+   - *Diagnostics*: convergence and random-effect sizes, warnings raised while fitting,
+     and the design check for the trajectory.
+4. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
+   every trajectory, with agreement tags.
+5. **Summary table**: one row per trajectory (pattern, unit counts, and per arm the slope
+   odds ratio with its interval, P value and agreement tag); CSV, XLSX or LaTeX tabular.
+6. **Data**: the validation summary, design checks and the prepared data.
+7. **Export**: a ZIP bundle, an XLSX workbook, `reproduce.R` and a methods paragraph.
+8. **About**: the models, the inference and the limitations.
+
+Each Explore sub-tab and the Figure 3 view have a collapsed "How to read this" card,
+and info icons explain the main settings. A dark-mode switch sits in the navigation bar:
+plots and tables follow it, downloads are always light. Arms with recognised
+checkpoint-blockade codes (`aCTLA-4`, `aPD1`, `aPD-1 (naive)`, `Combination`) get
+readable labels and fixed Okabe-Ito colours; any other arm, such as the example's `arm_A`
+to `arm_D`, keeps its name and takes a colour from `hcl.colors(n, "Dark 3")`, the same in
+every plot and table. In dark mode only, the reference grey #4D4D4D becomes #9A9A9A,
+because #4D4D4D has a contrast of about 1.9:1 on the dark background.
+
+## Data and settings
+
+The input is one long-format table: one row per unit, subject and timepoint (for example
+clone x patient x week). Fields, mapped in the sidebar after upload:
+
+| Field | Meaning |
+|---|---|
+| Unit (e.g. clone) | the tracked unit; not needed for one series per subject |
+| Subject (e.g. patient) | the individual |
+| Group (e.g. treatment arm) | the groups compared |
+| Timepoint | numeric time, for example weeks |
+| Count | cells of this unit in the sample (whole numbers) |
+| Total (denominator) | all cells measured in that sample |
+| Trajectory (optional) | a cluster label; models are fitted within each label |
+
+CSV, TSV/TXT, Excel and `.rds` files are accepted (up to 100 MB). Column names are
+guessed (case insensitive, with synonyms) and the column-mapping panel opens after each
+upload. The empty-state card has a **Download template CSV** button: rows from the
+bundled synthetic example (nested data), or from the synthetic subject-level demo when
+"One series per subject" is selected. A validation summary (rows, units, subjects,
+timepoints, arms, trajectories, rows dropped as excluded labels, and any warnings or
+errors) appears on the Overview before the first fit and on the Data tab.
+
+**Reference arm and baseline.** The sidebar sets the reference arm (every effect is
+relative to it) and the reference week (the difference-in-differences model measures
+change from that week; the slopes do not depend on it). The default reference arm is an
+anti-CTLA-4 arm when one is recognised by name, otherwise the first arm in natural order
+(`arm_A` on the example). The default reference week is the first timepoint. A trajectory
+subset and excluded labels can also be chosen there.
+
+## Two data structures
+
+- **Units nested in subjects** (the default example: units within subjects): random
+  intercepts for unit and subject. The sidebar sensitivity switch refits without the
+  subject term.
+- **One series per subject, without units** (for example a flow cytometry proportion by
+  patient): there is no unit level, so a single subject random intercept is fitted. A
+  synthetic demo is bundled (`data/example_subject_level.csv`, 24 subjects in 4 arms over
+  weeks 0 to 12 with attrition, made by `tools/make_subject_example.R`). The app detects
+  units nested one to one in subjects and offers to switch, and it warns when the counts
+  look like percentages.
+
+## Significance rule
+
+By default, effects versus the reference arm are flagged with Holm adjustment within each
+model and trajectory. The sidebar can switch to unadjusted (raw) P values; every plot,
+tag, table and export follows the choice. Tables of all pairwise contrasts (slopes and
+difference-in-differences) keep the Tukey adjustment from emmeans, and their headers say
+so. Confidence intervals are unadjusted 95% Wald intervals.
+
+## Joint Wald test
+
+`cyclotraj::joint_wald()` deliberately includes the reference-week treatment difference
+together with the interaction terms, so it asks whether an arm differs from the reference
+in level and/or shape, with df 2 (continuous-time) and 4 (difference-in-differences) on
+the example. The app shows that test by default and labels it, and offers the
+interaction-only test (shape only, df 1 and 3, computed in `R/stats.R`) as a toggle.
+
+## Session timeout
+
+A session idle for **1 hour** (no mouse, keyboard, scroll or touch activity) is closed by
+the browser (`www/idle.js`), which then shows a reload message, so a forgotten tab does
+not keep a hosted instance busy. As a server-side backstop, the browser reports activity
+at most every 2 minutes and the server closes any session that has reported nothing for
+65 minutes (for example a frozen background tab whose timer never fires).
+
+## Precomputed example cache
+
+`data/example_fit.rds` holds the fit of the synthetic example so that the first load
+runs no model fits. It is used only when its content key matches the live data key
+(reference `arm_A`, reference week 0, subject random effect kept); any other setting fits
+live. Regenerate it after changing `cyclotraj` or the statistics code:
+
+```sh
+Rscript shiny_app/tools/precompute_example.R
+```
+
+## Export and reproduce.R
+
+The ZIP holds every table as CSV (stacked across trajectories), every figure as PNG and
+PDF, `settings.txt`, `methods_text.txt` and `.tex`, and a self-contained `reproduce.R`.
+`reproduce.R` records the settings used in the app (column mapping, structure, reference
+arm and week, trajectory subset, random effects, significance rule) and refits the
+analysis from the data file:
+
+```sh
+CYCLOTRAJ_DATA=path/to/data.csv CYCLOTRAJ_PKG_PATH=cyclotraj Rscript reproduce.R
+```
+
+Downloads are disabled while a setting has changed and the models have not been refitted,
+so an export always matches its settings.
+
+## Tests
+
+Run from the repository root:
+
+```sh
+Rscript shiny_app/tests/check_wp1.R   # statistics, robustness, cache, server outputs
+Rscript shiny_app/tests/check_wp2.R   # Figure 3 view, summary, subject-level data, export, reproduce.R
+Rscript shiny_app/tests/check_wp3.R   # dark mode, alt text, template, onboarding, heatmap click
+Rscript shiny_app/tests/check_wp4.R   # arm order, legends, chip contrast, wording, stale exports
+bash shiny_app/tests/boot_check.sh    # boots the app, checks HTTP 200, lang="en", tab order
+```
+
+The checks assert structure and internal consistency on the synthetic example (for
+example, that the app's Holm values equal `p.adjust()` within each family, that the
+interaction-only continuous test equals the slope coefficient's P value, and that the
+group simulated with no treatment effect has no significant effect).
+
+## Layout
+
+- `app.R`: package loading, theme, navigation, session timeout and module wiring only.
+- `R/constants.R` (labels, palette, dark-mode colours), `R/io.R` (upload, column
+  guessing), `R/fitting.R` (design checks, safe fitting, preparation), `R/stats.R`
+  (app-side inference: effects, Holm, interaction-only Wald, agreement tags, summary),
+  `R/plots.R` and `R/plots_fig3.R` (ggplot builders), `R/tables.R` (reactable builders),
+  `R/export_utils.R` (ZIP, XLSX, LaTeX, methods text, `reproduce.R`), `R/alt_text.R`
+  (plot descriptions for screen readers), `R/ui_helpers.R` (tooltips, notices, About),
+  `R/mod_onboarding.R` (empty state, template, validation summary) and one `R/mod_*.R`
+  per sidebar block or tab.
+- `www/`: `app.css` (layout and accessibility rules), `idle.js` (session timeout),
+  `export.js`, `loading.js` and `plot_size.js` (download, loading and plot-size helpers),
+  icons.
+- `data/`: the precomputed example fit and the synthetic subject-level demo.
+- `tools/`: scripts that regenerate those two files.
+- `tests/`: the checks above.
+
+## Limitations
+
+- Treatment is assigned per subject and there are few subjects per arm; the subject
+  variance is often estimated at or near 0 (it is on every fit of the example), so Wald
+  P values may be optimistic. No cluster-robust or small-sample correction is applied.
+- The package joint Wald test includes the baseline difference (see above).
+- Trajectories are formed by clustering the same data that are then tested, which can
+  overstate group differences.
+- Fitted curves describe a typical unit (random effects at 0), not the average over units.
+- Live fits of large uploads can take minutes; the Fit models button runs them on demand.
