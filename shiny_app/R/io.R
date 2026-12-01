@@ -3,8 +3,10 @@
 # =============================================================================
 
 # Read an uploaded data file, dispatching on the ORIGINAL filename's extension.
-# Supports CSV, TSV/TXT (delimiter auto-detected), Excel (.xlsx/.xls), and .rds
-# (which must hold a data.frame). Returns a base data.frame with original names.
+# Supports CSV, TSV/TXT (delimiter auto-detected) and Excel (.xlsx/.xls). .rds is
+# deliberately not accepted: readRDS() deserializes arbitrary R objects, which is
+# unsafe for files uploaded to a public server. Returns a base data.frame with
+# original names.
 read_upload <- function(path, filename = path) {
   ext <- tolower(tools::file_ext(filename))
   df <- switch(ext,
@@ -12,13 +14,8 @@ read_upload <- function(path, filename = path) {
       as.data.frame(data.table::fread(path, data.table = FALSE, check.names = FALSE)),
     xlsx = , xls =
       as.data.frame(readxl::read_excel(path)),
-    rds = {
-      obj <- readRDS(path)
-      if (!is.data.frame(obj)) stop("The .rds file must contain a data.frame.")
-      as.data.frame(obj)
-    },
     stop(sprintf(
-      "Unsupported file type '.%s'. Use csv, tsv, txt, xlsx, xls, or rds.", ext))
+      "Unsupported file type '.%s'. Use csv, tsv, txt, xlsx, or xls.", ext))
   )
   if (!ncol(df)) stop("No columns were read from the file.")
   df

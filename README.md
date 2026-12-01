@@ -197,7 +197,7 @@ LaTeX tabular); **Data** (validation summary, design checks, prepared rows); **E
 self-contained `reproduce.R` that refits the analysis from the data file with the
 app's settings); and **About**.
 
-The sidebar takes a file upload (CSV, TSV, Excel or `.rds`) with interactive column
+The sidebar takes a file upload (CSV, TSV or Excel) with interactive column
 mapping, and handles two data structures: units nested in subjects (as in the example),
 or **one series per subject without units** (for example a flow cytometry proportion
 by patient), where a single subject random intercept is fitted; a synthetic

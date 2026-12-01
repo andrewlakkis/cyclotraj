@@ -98,7 +98,7 @@ clone x patient x week). Fields, mapped in the sidebar after upload:
 | Total (denominator) | all cells measured in that sample |
 | Trajectory (optional) | a cluster label; models are fitted within each label |
 
-CSV, TSV/TXT, Excel and `.rds` files are accepted (up to 100 MB). Column names are
+CSV, TSV/TXT and Excel files are accepted (up to 100 MB). Column names are
 guessed (case insensitive, with synonyms) and the column-mapping panel opens after each
 upload. The empty-state card has a **Download template CSV** button: rows from the
 bundled synthetic example (nested data), or from the synthetic subject-level demo when

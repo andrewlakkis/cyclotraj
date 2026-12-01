@@ -62,7 +62,7 @@ empty_state_card <- function(ns, structure = "nested") {
   bslib::card(class = "border-primary empty-state",
     bslib::card_header(fontawesome::fa("file-arrow-up", a11y = "deco"), " Upload a long-format data file"),
     bslib::card_body(
-      shiny::p("Choose a file in the sidebar (CSV, TSV, Excel or .rds). The data must be in",
+      shiny::p("Choose a file in the sidebar (CSV, TSV or Excel). The data must be in",
         shiny::tags$b("long format:"),
         if (subject) "one row per subject and timepoint." else
           "one row per unit, subject and timepoint (for example clone x patient x week)."),
