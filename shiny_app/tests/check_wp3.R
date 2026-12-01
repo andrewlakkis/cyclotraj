@@ -99,7 +99,7 @@ dn <- vapply(did_ref_reactable(did_ref_table_df(did_vs_ref(tr1, "arm_A")))$x$tag
 ok(all(c("Ratio of ORs", "95% CI", "P (raw)", "P (Holm)") %in% dn), "DiD table column names")
 ok(!has_dash(about_panel() |> as.character()), "About has no em/en dash")
 ab <- as.character(about_panel())
-ok(grepl("df 2", ab) && grepl("interaction-only", ab) && grepl("motivating application", ab) &&
+ok(grepl("df 1", ab) && grepl("df 2", ab) && grepl("interaction terms", ab) && grepl("motivating application", ab) &&
    grepl("typical", ab) && grepl("near 0", ab) && grepl("Holm", ab) && grepl("synthetic", ab),
    "About covers joint Wald scope, Holm, typical unit, subject variance, scope, synthetic example")
 ok(!grepl("melanoma|Cyclone|Ki-67|paper", ab, ignore.case = TRUE), "About has no study-specific wording")

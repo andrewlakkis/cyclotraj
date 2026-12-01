@@ -75,10 +75,12 @@ localizes a non-linear one.
 Inference, per group:
 
 - **`joint_wald()`**: a multi-degree-of-freedom omnibus Wald test of all of an
-  arm's coefficients at once, its baseline offset together with every
-  treatment-by-time interaction (via `car::linearHypothesis`), as a screen
-  before looking at individual coefficients. That is 2 df under the continuous
-  encoding and 4 df under the difference-in-differences encoding here.
+  arm's treatment-by-time interaction terms at once (via
+  `car::linearHypothesis`), as a screen before looking at individual
+  coefficients. That is 1 df under the continuous encoding and 3 df under the
+  difference-in-differences encoding here. The baseline offset is excluded by
+  default; `include_baseline = TRUE` adds it (2 and 4 df), which tests level and
+  shape together.
 - **`slope_contrasts()`**: pairwise comparisons of arms' slopes
   (`emmeans::emtrends`), Tukey-adjusted.
 - **`did_contrasts()`**: a contrast of contrasts: the difference between two

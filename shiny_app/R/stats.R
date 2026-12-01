@@ -108,36 +108,23 @@ agreement_tags <- function(eff, rule = c("holm", "raw")) {
   do.call(rbind, rows)
 }
 
-# Joint Wald test restricted to each arm's interaction (':') terms: df 1 for the
-# continuous model, (timepoints - 1) for DiD. App-side sensitivity check.
-wald_interaction_only <- function(model) {
-  beta <- lme4::fixef(model)
-  cf <- names(beta)
-  lev <- levels(model@frame$treatment)
-  arms <- lev[-1]
-  carm <- .coef_arm(cf, arms)
-  inter <- grepl(":", cf, fixed = TRUE)
-  do.call(rbind, lapply(arms, function(a) {
-    idx <- which(inter & !is.na(carm) & carm == a)
-    if (!length(idx))
-      return(data.frame(treatment = a, df = NA_integer_, chisq = NA_real_,
-                        p_value = NA_real_, stringsAsFactors = FALSE))
-    L <- matrix(0, nrow = length(idx), ncol = length(beta),
-                dimnames = list(NULL, cf))
-    L[cbind(seq_along(idx), idx)] <- 1
-    lh <- tryCatch(car::linearHypothesis(model, hypothesis.matrix = L,
-                                         rhs = rep(0, nrow(L)), test = "Chisq"),
-                   error = function(e) NULL)
-    if (is.null(lh))
-      return(data.frame(treatment = a, df = length(idx), chisq = NA_real_,
-                        p_value = NA_real_, stringsAsFactors = FALSE))
-    data.frame(treatment = a, df = lh$Df[2], chisq = lh$Chisq[2],
-               p_value = lh$`Pr(>Chisq)`[2], stringsAsFactors = FALSE)
-  }))
+# Joint Wald test that also includes each arm's reference-week main effect
+# (level and shape; df 2 continuous / 4 DiD with four timepoints). App-side
+# sensitivity check; the package default tests the interaction terms only.
+wald_with_baseline <- function(model) {
+  out <- tryCatch(cyclotraj::joint_wald(model, include_baseline = TRUE),
+                  error = function(e) NULL)
+  if (is.null(out)) {
+    arms <- levels(model@frame$treatment)[-1]
+    return(data.frame(treatment = arms, df = NA_integer_, chisq = NA_real_,
+                      p_value = NA_real_, stringsAsFactors = FALSE))
+  }
+  out
 }
 
-# Package joint Wald (p_pkg/df_pkg, includes the week-0 main effect) side by
-# side with the interaction-only version (p_int/df_int).
+# Omnibus tests side by side: the package joint Wald test, interaction terms
+# only (p_int/df_int), and the version that also includes the reference-week
+# main effect (p_pkg/df_pkg, from include_baseline = TRUE).
 omnibus_table <- function(res) {
   empty <- data.frame(trajectory = character(0), model = character(0),
                       treatment = character(0), df_pkg = numeric(0),
@@ -147,19 +134,19 @@ omnibus_table <- function(res) {
   if (is.null(res) || !length(res$trajectories)) return(empty)
   rt <- cyclotraj::results_table(res)
   if (is.null(rt) || !nrow(rt)) return(empty)
-  names(rt)[names(rt) == "df"] <- "df_pkg"
-  names(rt)[names(rt) == "chisq"] <- "chisq_pkg"
-  names(rt)[names(rt) == "p_value"] <- "p_pkg"
-  int <- do.call(rbind, lapply(names(res$trajectories), function(tv) {
+  names(rt)[names(rt) == "df"] <- "df_int"
+  names(rt)[names(rt) == "chisq"] <- "chisq_int"
+  names(rt)[names(rt) == "p_value"] <- "p_int"
+  base <- do.call(rbind, lapply(names(res$trajectories), function(tv) {
     tr <- res$trajectories[[tv]]
     rbind(cbind(trajectory = tv, model = "continuous",
-                wald_interaction_only(tr$continuous)),
-          cbind(trajectory = tv, model = "did", wald_interaction_only(tr$did)))
+                wald_with_baseline(tr$continuous)),
+          cbind(trajectory = tv, model = "did", wald_with_baseline(tr$did)))
   }))
-  names(int)[names(int) == "df"] <- "df_int"
-  names(int)[names(int) == "chisq"] <- "chisq_int"
-  names(int)[names(int) == "p_value"] <- "p_int"
-  out <- merge(rt, int, by = c("trajectory", "model", "treatment"),
+  names(base)[names(base) == "df"] <- "df_pkg"
+  names(base)[names(base) == "chisq"] <- "chisq_pkg"
+  names(base)[names(base) == "p_value"] <- "p_pkg"
+  out <- merge(rt, base, by = c("trajectory", "model", "treatment"),
                all.x = TRUE, sort = FALSE)
   out$trajectory <- as.character(out$trajectory)
   out <- out[order(match(out$trajectory, natural_order(out$trajectory)),
@@ -244,7 +231,7 @@ enrich_analysis <- function(res) {
 # Columns: trajectory, pattern, clones_total, clones_ref, then per non-reference
 # arm <arm> (prefix): effect__<arm> (slope OR per week [95% CI]), p__<arm>
 # (slope P under the rule), tag__<arm> (agreement tag), omni_pkg__<arm> and
-# omni_int__<arm> (continuous / DiD omnibus P, package and interaction-only).
+# omni_int__<arm> (continuous / DiD omnibus P, with week 0 and package interaction-only).
 # Numeric companions (or__, lo__, hi__, pnum__) are kept for exports.
 summary_table <- function(res, rule = "holm") {
   if (is.null(res) || !length(res$trajectories)) return(data.frame())

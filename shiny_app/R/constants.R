@@ -189,10 +189,10 @@ NOT_SIG_LABEL <- "Not significant"
 
 # Note shown wherever the package joint Wald test appears.
 JOINT_WALD_NOTE <- paste(
-  "The cyclotraj joint Wald test includes the baseline (week 0) treatment",
-  "difference, so it asks whether an arm differs in level and/or shape:",
-  "df = 2 (continuous) / 4 (DiD) with 4 timepoints. The interaction-only version",
-  "(df 1 / 3, shape only) is computed by the app; toggle to compare.")
+  "The cyclotraj joint Wald test uses each arm's treatment-by-time interaction",
+  "terms, so it asks whether an arm changes differently over time: df = 1",
+  "(continuous) / 3 (DiD) with 4 timepoints. A version that also includes the",
+  "reference-week difference (level and shape, df 2 / 4) is shown for comparison.")
 
 PATIENT_RE_NOTE <- paste(
   "Patient random effect estimated at about 0; with treatment assigned per",

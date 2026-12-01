@@ -1,6 +1,6 @@
 Package: cyclotraj
 Title: Mixed-Model Testing of Treatment Effects on Longitudinal Count Trajectories
-Version: 0.1.0
+Version: 0.2.0
 Authors@R:
     person("Andrew", "Lakkis", email = "Andrew.Lakkis@pennmedicine.upenn.edu",
            role = c("aut", "cre"))

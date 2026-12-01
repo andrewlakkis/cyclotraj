@@ -40,10 +40,10 @@ summary_reactable <- function(st, dark = FALSE) {
     cols[[paste0("p__", a)]] <- reactable::colDef(name = p_head, align = "right", minWidth = 85,
       style = function(v, i) if (!is.na(pn[i]) && pn[i] < 0.05) list(fontWeight = 700, background = "#D9A44133") else list())
     cols[[paste0("tag__", a)]] <- reactable::colDef(name = "Tag", minWidth = 85, style = tag_style)
-    cols[[paste0("omni_pkg__", a)]] <- reactable::colDef(name = "Omnibus P, package (cont / DiD)", minWidth = 130, align = "right")
-    cols[[paste0("omni_int__", a)]] <- reactable::colDef(name = "Omnibus P, interaction-only (cont / DiD)", minWidth = 140, align = "right")
+    cols[[paste0("omni_pkg__", a)]] <- reactable::colDef(name = "Omnibus P, with week 0 (cont / DiD)", minWidth = 130, align = "right")
+    cols[[paste0("omni_int__", a)]] <- reactable::colDef(name = "Omnibus P, package (cont / DiD)", minWidth = 140, align = "right")
     groups[[length(groups) + 1]] <- reactable::colGroup(arm_label(a),
-      paste0(c("effect__", "p__", "tag__", "omni_pkg__", "omni_int__"), a),
+      paste0(c("effect__", "p__", "tag__", "omni_int__", "omni_pkg__"), a),
       headerStyle = list(borderBottom = sprintf("3px solid %s", pal[[a]])))
   }
   reactable::reactable(d, columns = cols, columnGroups = groups, striped = TRUE,
@@ -63,7 +63,7 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
         sprintf(paste0("Each arm versus the reference arm %s (reference week %s). OR/wk: continuous-time",
                        " slope odds ratio per week with unadjusted Wald 95%% CI; P: %s; Tag: which model(s)",
                        " detect a difference (both / slope only / DiD only). Omnibus P: package joint Wald",
-                       " (includes the reference-week difference, df 2 / 4) and interaction-only (df 1 / 3),",
+                       " (interaction terms, df 1 / 3) and the version including the reference-week difference (df 2 / 4),",
                        " unadjusted. Pattern from the pooled observed mean by week. Model: %s."),
                 arm_label(ref), levels(r$data$timepoint_cat)[1], rule_text(rule()),
                 analysis_re_label(r)))

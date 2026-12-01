@@ -63,11 +63,11 @@ want_tag <- ifelse(s_sig[key] & d_sig[key], "both", ifelse(s_sig[key], "slope on
 ok(identical(as.vector(tg$tag), as.vector(want_tag)), "agreement tags agree with the slope and DiD significance flags")
 
 for (tv in names(res$trajectories)) {
-  w1 <- wald_interaction_only(res$trajectories[[tv]]$continuous)
+  w1 <- cyclotraj::joint_wald(res$trajectories[[tv]]$continuous)
   p_sl <- eff$p_raw[eff$trajectory == tv & eff$model == "slope"]
   a_sl <- eff$arm[eff$trajectory == tv & eff$model == "slope"]
   ok(max(abs(w1$p_value[match(a_sl, w1$treatment)] - p_sl)) < 1e-8 && all(w1$df == 1),
-     sprintf("%s: interaction-only continuous Wald (df 1) equals the slope p_raw", tv))
+     sprintf("%s: package continuous joint Wald (df 1) equals the slope p_raw", tv))
 }
 om <- omnibus_table(res)
 ok(all(om$df_pkg[om$model == "continuous"] == 2) && all(om$df_pkg[om$model == "did"] == 4),

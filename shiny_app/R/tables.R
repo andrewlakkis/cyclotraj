@@ -73,8 +73,8 @@ wald_table_df <- function(om, tv, ref = NULL) {
   d <- d[order(d$model != "continuous", match(d$treatment, ord)), , drop = FALSE]
   data.frame(Model = ifelse(d$model == "did", "Difference-in-differences", "Continuous-time"),
              Arm = arm_label(d$treatment),
-             chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg,
              chisq_int = d$chisq_int, df_int = d$df_int, p_int = d$p_int,
+             chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg,
              stringsAsFactors = FALSE)
 }
 
@@ -87,10 +87,10 @@ wald_reactable <- function(df, dark = FALSE) {
     df_int = reactable::colDef(name = "df", align = "right", maxWidth = 70),
     p_int = p_coldef("P (raw)", dark = dark)),
     columnGroups = list(
-      reactable::colGroup("Package joint Wald (level and shape; includes week 0)",
-                          c("chisq_pkg", "df_pkg", "p_pkg")),
-      reactable::colGroup("Interaction-only (app sensitivity)",
-                          c("chisq_int", "df_int", "p_int"))))
+      reactable::colGroup("Package joint Wald (interaction terms; change over time)",
+                          c("chisq_int", "df_int", "p_int")),
+      reactable::colGroup("Including week 0 (level and shape; sensitivity)",
+                          c("chisq_pkg", "df_pkg", "p_pkg"))))
 }
 
 slopes_table_df <- function(s, ref = NULL) {

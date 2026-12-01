@@ -73,9 +73,9 @@ mod_explore_ui <- function(id) {
             "model and trajectory, and P (Tukey) is adjusted over all pairwise comparisons",
             "of arms. Estimates on the log-odds scale have their standard error labelled",
             "SE (log odds); z is the Wald statistic."),
-          shiny::p("The package joint Wald test includes the week 0 difference between arms",
-            "(so it tests level and shape together); the interaction-only columns test the change over",
-            "time alone.")),
+          shiny::p("The package joint Wald test uses the change over time alone; the comparison",
+            "columns also include the week 0 difference between arms (so they test level and shape",
+            "together).")),
         controls_row(
           shiny::selectInput(ns("tbl_which"), "Table", EXPLORE_TABLES, width = "340px"),
           shiny::div(class = "pt-3", dl("dl_selected", "Download CSV"))),

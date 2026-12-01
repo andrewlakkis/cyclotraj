@@ -38,7 +38,7 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
                      "(%s model, %s); %d of %d tiles significant %s."),
               ref_lab, length(res$trajectories), if (length(res$trajectories) == 1) "y" else "ies",
               if (model == "did") "difference-in-differences" else "continuous-time",
-              if (test == "int") "interaction-only test" else "package joint Wald test",
+              if (test == "int") "package joint Wald test" else "joint Wald test including the week-0 difference",
               n_sig, if (is.null(d)) 0L else nrow(d),
               if (identical(rule, "raw")) rule_phrase(rule) else
                 "after Holm adjustment across arms within each trajectory")

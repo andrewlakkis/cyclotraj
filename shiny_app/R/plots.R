@@ -61,10 +61,10 @@ scale_y_freq <- function(log_y = FALSE) {
 }
 
 # ---- Overview heatmap: omnibus test per trajectory x arm ---------------------
-# test = "pkg" (cyclotraj joint Wald, includes week-0 difference) or "int"
-# (interaction-only). Significance outline follows the rule: Holm across the
+# test = "int" (cyclotraj joint Wald, interaction terms only) or "pkg"
+# (also includes the week-0 difference). Significance outline follows the rule: Holm across the
 # arms within each trajectory x model, or unadjusted.
-heatmap_df <- function(res, model = "continuous", test = "pkg", rule = "holm") {
+heatmap_df <- function(res, model = "continuous", test = "int", rule = "holm") {
   om <- res$omnibus
   if (is.null(om) || !nrow(om)) return(NULL)
   om <- om[om$model == model, , drop = FALSE]
@@ -102,14 +102,14 @@ heatmap_tile_at <- function(d, x, y) {
   list(trajectory = tl[yi], arm_label = al[xi])
 }
 
-plot_omnibus_heatmap <- function(res, model = "continuous", test = "pkg",
+plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
                                  rule = "holm", dark = FALSE) {
   d <- heatmap_df(res, model, test, rule)
   if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
   ref <- levels(res$data$treatment)[1]
   test_txt <- if (test == "int")
-    "Interaction-only Wald test (df 1 continuous / 3 DiD; app-side sensitivity)"
-  else "cyclotraj joint Wald test (includes week-0 difference; df 2 continuous / 4 DiD)"
+    "cyclotraj joint Wald test (interaction terms; df 1 continuous / 3 DiD)"
+  else "Joint Wald test including the week-0 difference (df 2 continuous / 4 DiD; sensitivity)"
   model_txt <- if (model == "did") "Difference-in-differences model" else "Continuous-time model"
   sig_txt <- if (rule == "raw") "unadjusted P < 0.05" else
     "Holm P < 0.05 across arms within trajectory"

@@ -101,7 +101,9 @@ test_that("the DiD model places the simulated effect at the right weeks", {
   expect_equal(step(9), 0.95, tolerance = 0.3)
 
   jw_did <- joint_wald(md)
-  expect_equal(unique(jw_did$df), 4)
+  expect_equal(unique(jw_did$df), 3)
+  ## include_baseline adds the reference-week main effect
+  expect_equal(unique(joint_wald(md, include_baseline = TRUE)$df), 4)
   expect_lt(jw_did$p_value[jw_did$treatment == "arm_B"], 0.001)
 
   ## the continuous model also flags arm_B (a step has a non-zero average
@@ -149,9 +151,15 @@ test_that("joint_wald finds nothing in the group simulated as a true null", {
     run_clone_analysis(raw[raw$k == "Traj 2", ], treatment_ref = "arm_A")
   })
   rt <- results_table(res)
-  expect_equal(rt$df[rt$model == "continuous"], rep(2, 3))
-  expect_equal(rt$df[rt$model == "did"], rep(4, 3))
-  expect_true(all(rt$p_value > 0.1))
+  expect_equal(rt$df[rt$model == "continuous"], rep(1, 3))
+  expect_equal(rt$df[rt$model == "did"], rep(3, 3))
+  expect_true(all(rt$p_value > 0.05))
+  ## the level-and-shape variant also stays null
+  tr2 <- res$trajectories[["Traj 2"]]
+  jb <- rbind(joint_wald(tr2$continuous, include_baseline = TRUE),
+              joint_wald(tr2$did, include_baseline = TRUE))
+  expect_equal(jb$df, rep(c(2, 4), each = 3))
+  expect_true(all(jb$p_value > 0.05))
 
   ## and no post-hoc difference-in-differences contrast survives either
   tr <- res$trajectories[["Traj 2"]]

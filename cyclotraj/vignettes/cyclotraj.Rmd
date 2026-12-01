@@ -86,9 +86,9 @@ subset(tr$slopes, select = c("contrast", "estimate", "p.value"))
 
 Trajectory 3 gives `arm_D` a transient one-timepoint spike at week 3 instead of
 a sustained trend. A single slope has to average that spike over the whole
-follow-up, so the continuous-time omnibus test barely clears the conventional
-threshold, while the difference-in-differences test, which is free to place the
-effect at one timepoint, is emphatic. Reading the two together is what locates
+follow-up, so the continuous-time omnibus test detects it far more weakly,
+while the difference-in-differences test, which is free to place the effect at
+one timepoint, is emphatic (P values roughly ten orders of magnitude apart). Reading the two together is what locates
 the effect in time.
 
 ```{r disagree}

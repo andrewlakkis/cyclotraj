@@ -4,11 +4,15 @@
 \alias{joint_wald}
 \title{Joint Wald test that a treatment alters the trajectory at all}
 \usage{
-joint_wald(model)
+joint_wald(model, include_baseline = FALSE)
 }
 \arguments{
 \item{model}{A \code{glmerMod} from \code{\link{fit_continuous}} or
 \code{\link{fit_did}}.}
+
+\item{include_baseline}{Logical. If \code{FALSE} (the default), test the
+treatment-by-time interaction terms only. If \code{TRUE}, also include the
+treatment main effect (the difference at the reference timepoint).}
 }
 \value{
 A data frame with one row per non-reference treatment: \code{treatment},
@@ -16,23 +20,25 @@ A data frame with one row per non-reference treatment: \code{treatment},
   not adjusted for the number of treatments compared.
 }
 \description{
-For each non-reference treatment, jointly tests all of its coefficients (its
-main effect plus every treatment-by-time interaction term) against zero with a
-multi-degree-of-freedom Wald chi-square test. This asks "does this treatment
-change the trajectory relative to the reference arm in any way?", which is more
-powerful and less multiplicity-prone than inspecting individual coefficients.
-Works for either parameterization (the interaction terms differ, but they are
-detected automatically).
+For each non-reference treatment, jointly tests all of its treatment-by-time
+interaction coefficients against zero with a multi-degree-of-freedom Wald
+chi-square test (df 1 for the continuous model; the number of post-reference
+timepoints for the difference-in-differences model). This asks "does this
+treatment change differently over time than the reference arm?", which is
+more powerful and less multiplicity-prone than inspecting individual
+coefficients. Works for either parameterization (the interaction terms
+differ, but they are detected automatically).
 }
 \details{
-Including the main effect is deliberate: the omnibus question is whether an
-arm's whole trajectory differs from the reference arm's, and the main effect
-carries the difference in level (the vertical offset) while the interactions
-carry the difference in shape. A consequence is that a group difference
-already present at the reference timepoint contributes to the test, so a
-significant result means "differs in level and/or in shape". Note also that
-the main effect is the group difference at \code{timepoint_num == 0}, which is
-interpretable only because time is coded with baseline at zero. For tests that
-condition on baseline and so isolate the shape, use \code{\link{slope_contrasts}}
-(continuous model) or \code{\link{did_contrasts}} (categorical model).
+By default the treatment main effect, the group difference at the reference
+timepoint, is excluded: when the reference timepoint is a pre-treatment
+baseline it is a nuisance parameter, and including it would let a baseline
+imbalance alone produce a significant result. Set
+\code{include_baseline = TRUE} to test the main effect together with the
+interactions (df 2 and 4 with four timepoints), which asks whether an arm
+differs in level and/or shape. The main effect is the group difference at
+\code{timepoint_num == 0}, interpretable only because time is coded with
+the reference timepoint at zero. For pairwise tests of the change over time
+use \code{\link{slope_contrasts}} (continuous model) or
+\code{\link{did_contrasts}} (categorical model).
 }

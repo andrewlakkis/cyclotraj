@@ -125,7 +125,7 @@ n_flag <- sum(dg$singular %in% TRUE | dg$patient_sd_zero %in% TRUE)
 n_holm <- sum(res$effects$p_holm < 0.05)
 flag_txt <- if (n_flag) sprintf("%d of %d", n_flag, nrow(dg)) else "None of the"
 ok(grepl(flag_txt, mt, fixed = TRUE) && !has_dash(mt), sprintf("methods text: '%s' fits flagged, no em dash", flag_txt))
-ok(grepl(sprintf("%d of 72", n_holm), mt) && grepl("df = 2", mt) && grepl("df = 1 and 3", mt),
+ok(grepl(sprintf("%d of 72", n_holm), mt) && grepl("df = 1 in the continuous-time model", mt) && grepl("df = 2 and 4", mt),
    "methods text has the computed survivor count and df")
 mtx <- methods_text(res, example_settings, "holm", latex = TRUE)
 ok(grepl("$<$", mtx, fixed = TRUE) && !has_dash(mtx), "LaTeX methods variant escaped")

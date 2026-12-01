@@ -5,8 +5,8 @@
 # =============================================================================
 
 OMNIBUS_CHOICES <- c(
-  "Package joint Wald (includes week-0 difference; df 2 continuous / 4 DiD)" = "pkg",
-  "Interaction-only (df 1 / 3, change over time only; computed in the app)" = "int")
+  "Package joint Wald (change over time only; df 1 continuous / 3 DiD)" = "int",
+  "Including the week-0 difference (level and shape; df 2 / 4)" = "pkg")
 
 mod_overview_ui <- function(id) {
   ns <- shiny::NS(id)
@@ -36,7 +36,7 @@ mod_overview_ui <- function(id) {
               shiny::radioButtons(ns("hm_model"), "Model", inline = TRUE,
                 c("Continuous-time" = "continuous", "Difference-in-differences" = "did"))),
             shiny::radioButtons(ns("hm_test"), label_tip("Omnibus test", TIPS$omnibus),
-                                OMNIBUS_CHOICES, selected = "pkg", width = "100%"),
+                                OMNIBUS_CHOICES, selected = "int", width = "100%"),
             shiny::div(class = "small text-muted mb-1",
                        fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", JOINT_WALD_NOTE),
             fixed_plot(ns("heatmap"), heatmap_plot_height(6),
@@ -145,7 +145,7 @@ mod_overview_server <- function(id, data, fit, rule, dark = shiny::reactive(FALS
         summary_p,
         shiny::p(class = "small text-muted", sprintf("Model: %s. Reference week %s.",
           analysis_re_label(res), levels(res$data$timepoint_cat)[1])),
-        shiny::p("Switch the model toggle to compare the continuous-time (overall rate) and difference-in-differences (week-specific) views, and the test toggle to compare the package joint Wald test with the interaction-only version. Click a tile to open that trajectory in Explore, with the fitted curves and effect sizes behind it."))
+        shiny::p("Switch the model toggle to compare the continuous-time (overall rate) and difference-in-differences (week-specific) views, and the test toggle to compare the package joint Wald test with the version that also includes the reference-week difference. Click a tile to open that trajectory in Explore, with the fitted curves and effect sizes behind it."))
     })
 
     list(jump = jump)
