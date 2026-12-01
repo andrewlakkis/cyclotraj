@@ -179,7 +179,7 @@ omnibus Wald test of one arm against the reference, shaded by significance, with
 for the time encoding and for the package test versus the interaction-only test. Clicking
 a cell opens that group in the Explore tab.
 
-![Summary figure: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-figure3.png)
+![Summary figure: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-summary-figure.png)
 
 The Summary figure is a two-row, publication-style summary of the whole fit: observed
 series and marginal means per arm on top, and below them each arm versus the reference
