@@ -1,11 +1,11 @@
 # =============================================================================
-# Figure 3 view tab (publication-style layout, rebuilt from the live fit).
+# Summary figure tab (publication-style layout, rebuilt from the live fit).
 # Definitions only.
 # =============================================================================
 
 mod_figure3_ui <- function(id) {
   ns <- shiny::NS(id)
-  bslib::nav_panel("Figure 3 view", icon = fontawesome::fa("chart-column"), value = "figure3",
+  bslib::nav_panel("Summary figure", icon = fontawesome::fa("chart-column"), value = "figure3",
     shiny::uiOutput(ns("failed")),
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("chart-column", a11y = "deco"),
@@ -90,7 +90,7 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
         "Row B shows ratios of odds ratios (week t vs the reference week) on a log scale.")
     })
 
-    fname <- function(ext) safe_filename(sprintf("cyclotraj_figure3_%s_%s.%s", ref(), rule(), ext))
+    fname <- function(ext) safe_filename(sprintf("cyclotraj_summary_figure_%s_%s.%s", ref(), rule(), ext))
     dl <- function(type) shiny::downloadHandler(
       filename = function() fname(type),
       content = function(f) save_figure3(fig(), f, length(res()$trajectories),

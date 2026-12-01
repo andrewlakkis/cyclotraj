@@ -41,7 +41,7 @@ arm_label <- function(x, ref = NULL) {
 }
 
 # ---- arm display order ---------------------------------------------------------
-# One fixed display order for legends, Figure 3 rows, heatmap columns, tables
+# One fixed display order for legends, Summary figure rows, heatmap columns, tables
 # and selectors: the reference arm first, then these labels in this order,
 # then any other arm in natural order. Display only: the factor levels (and so
 # the reference) used for fitting are never changed.
@@ -152,7 +152,7 @@ natural_order <- function(x) {
   x[order(prefix, key_num, x, na.last = TRUE)]
 }
 
-# P formatting as in the Figure 3 view: "< 0.001", otherwise 2 significant figures.
+# P formatting as in the Summary figure: "< 0.001", otherwise 2 significant figures.
 fmt_p <- function(p) {
   p <- suppressWarnings(as.numeric(p))
   out <- formatC(signif(p, 2), format = "fg", digits = 2, flag = "#")

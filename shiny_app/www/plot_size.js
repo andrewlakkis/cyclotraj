@@ -2,7 +2,7 @@
 // size, so heights are set here rather than in renderPlot (bindCache takes the
 // size from the browser).
 //  * cyclo-plot-height {id, px}: fixed height in px for one plot.
-//  * cyclo-fig3-size {id, n_traj, n_arms, min_width}: the Figure 3 view keeps
+//  * cyclo-fig3-size {id, n_traj, n_arms, min_width}: the Summary figure keeps
 //    its print aspect: width follows its container (at least min_width, the
 //    container scrolls below that) and height follows the width, using the
 //    same formula as fig3_height_px() in R/plots_fig3.R.

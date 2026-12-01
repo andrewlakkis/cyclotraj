@@ -329,7 +329,7 @@ write_export_figures <- function(res, rule, dir) {
   if (length(res$trajectories)) {
     p3 <- plot_figure3(res, rule)
     sz <- fig3_size(length(res$trajectories), nlevels(res$data$treatment) - 1)
-    both(p3, "figure3_view", sz[["width"]], sz[["height"]], dpi = 300)
+    both(p3, "summary_figure", sz[["width"]], sz[["height"]], dpi = 300)
   }
   for (tv in names(res$trajectories)) {
     tr <- res$trajectories[[tv]]

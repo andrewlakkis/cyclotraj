@@ -179,16 +179,16 @@ omnibus Wald test of one arm against the reference, shaded by significance, with
 for the time encoding and for the package test versus the interaction-only test. Clicking
 a cell opens that group in the Explore tab.
 
-![Figure 3 view: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-figure3.png)
+![Summary figure: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-figure3.png)
 
-The Figure 3 view is a two-row, publication-style summary of the whole fit: observed
+The Summary figure is a two-row, publication-style summary of the whole fit: observed
 series and marginal means per arm on top, and below them each arm versus the reference
 over time (continuous-time line and difference-in-differences points), with
 significance and model-agreement tags.
 
 ![Explore tab: both model fits with confidence bands](docs/img/app-explore.png)
 
-Tabs, in order: **Overview**; **Figure 3 view** (PNG/PDF download); **Explore a
+Tabs, in order: **Overview**; **Summary figure** (PNG/PDF download); **Explore a
 trajectory** (both model fits with 95% bands, the arm-versus-reference forest, every
 results table with CSV download, and diagnostics); **Across trajectories** (one arm's
 slope effect in every group); **Summary table** (one row per group, as CSV, XLSX or a

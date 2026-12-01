@@ -8,7 +8,7 @@
 #    fitting.R    design checks, safe fitting     stats.R    all inference shown
 #    plots.R      ggplot builders                 tables.R   reactable builders
 #    mod_*.R      one module per sidebar/tab      ui_helpers.R  shared UI bits
-#    plots_fig3.R Figure 3 view builder           export_utils.R  ZIP/XLSX/LaTeX/reproduce.R
+#    plots_fig3.R Summary figure builder          export_utils.R  ZIP/XLSX/LaTeX/reproduce.R
 #    alt_text.R   plot alt text                   mod_onboarding.R  empty state, template, validation
 #  www/app.css holds small layout and accessibility rules.
 # =============================================================================
@@ -89,7 +89,7 @@ ui <- page_navbar(
         "model and a difference-in-differences (timepoint) model.",
         textOutput("re_struct", inline = TRUE))),
 
-  # Tab order: Overview, Figure 3 view, Explore, Across, Summary, Data, Export, About.
+  # Tab order: Overview, Summary figure, Explore, Across, Summary, Data, Export, About.
   mod_overview_ui("overview"),
   mod_figure3_ui("figure3"),
   mod_explore_ui("explore"),
@@ -106,10 +106,6 @@ ui <- page_navbar(
     href = "https://github.com/andrewlakkis/cyclotraj", target = "_blank",
     rel = "noopener", title = "cyclotraj source code on GitHub",
     fa("github", a11y = "deco"), " Code")),
-  # NOTE: the Penn Medicine logo is carried over from the development app. The
-  # public README does not otherwise identify the project with Penn; confirm
-  # institutional logo use before release, or remove this item and
-  # www/pennmed.svg (plus the .penn-logo rules in www/app.css).
   nav_item(tags$a(
     href = "https://www.med.upenn.edu/", target = "_blank", rel = "noopener",
     title = "Perelman School of Medicine, University of Pennsylvania",

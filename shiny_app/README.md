@@ -52,7 +52,7 @@ In navigation order:
    (package joint Wald, or interaction-only). Click a tile to open that trajectory in
    Explore. With "Upload file" selected and no file yet, Overview shows an empty-state
    card that explains the format and offers a template.
-2. **Figure 3 view**: a two-row, publication-style figure rebuilt from the live fit: the
+2. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
    below. It has an arm subset, a log-scale switch and PNG (300 dpi) or PDF downloads.
@@ -74,7 +74,7 @@ In navigation order:
 7. **Export**: a ZIP bundle, an XLSX workbook, `reproduce.R` and a methods paragraph.
 8. **About**: the models, the inference and the limitations.
 
-Each Explore sub-tab and the Figure 3 view have a collapsed "How to read this" card,
+Each Explore sub-tab and the Summary figure have a collapsed "How to read this" card,
 and info icons explain the main settings. A dark-mode switch sits in the navigation bar:
 plots and tables follow it, downloads are always light. Arms with recognised
 checkpoint-blockade codes (`aCTLA-4`, `aPD1`, `aPD-1 (naive)`, `Combination`) get
@@ -181,7 +181,7 @@ Run from the repository root:
 
 ```sh
 Rscript shiny_app/tests/check_wp1.R   # statistics, robustness, cache, server outputs
-Rscript shiny_app/tests/check_wp2.R   # Figure 3 view, summary, subject-level data, export, reproduce.R
+Rscript shiny_app/tests/check_wp2.R   # Summary figure, summary, subject-level data, export, reproduce.R
 Rscript shiny_app/tests/check_wp3.R   # dark mode, alt text, template, onboarding, heatmap click
 Rscript shiny_app/tests/check_wp4.R   # arm order, legends, chip contrast, wording, stale exports
 bash shiny_app/tests/boot_check.sh    # boots the app, checks HTTP 200, lang="en", tab order

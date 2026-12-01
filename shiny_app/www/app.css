@@ -33,7 +33,7 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 /* Plots that keep their own height inside fillable cards (fixed_plot()). */
 .fixed-plot { min-height: 220px; flex: none; }
 .fixed-plot .shiny-plot-output { flex: none; }
-/* Figure 3 view: horizontal scroll below its minimum width instead of squashing. */
+/* Summary figure: horizontal scroll below its minimum width instead of squashing. */
 .fig3-scroll { overflow-x: auto; flex: none; }
 
 /* Initial-load overlay (www/loading.js). */

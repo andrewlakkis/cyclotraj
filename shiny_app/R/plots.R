@@ -49,7 +49,7 @@ empty_plot <- function(msg, dark = FALSE) {
 }
 
 # Log-scale y helpers for frequencies (%). Zeros are drawn at a floor (half the
-# decade below the smallest positive value), as in the Figure 3 view.
+# decade below the smallest positive value), as in the Summary figure.
 log_floor <- function(x) {
   pos <- x[is.finite(x) & x > 0]
   if (length(pos)) 10^floor(log10(min(pos))) / 2 else 0.01

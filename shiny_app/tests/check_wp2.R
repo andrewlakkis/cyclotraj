@@ -1,4 +1,4 @@
-# WP2 checks (Figure 3 view, summary table, subject-level data, reference week,
+# WP2 checks (Summary figure, summary table, subject-level data, reference week,
 # export) on the SYNTHETIC example data. Run from the repository root:
 #   Rscript shiny_app/tests/check_wp2.R
 # Exits non-zero on the first failed assertion.
@@ -113,7 +113,7 @@ write_export_zip(res, example_settings, zf, "holm")
 zl <- zip::zip_list(zf)$filename
 need <- c("tables/effects_vs_ref.csv", "tables/omnibus.csv", "settings.txt", "reproduce.R", "methods_text.txt")
 ok(all(need %in% zl) && any(startsWith(zl, "figures/")), "ZIP listing has tables, figures/, settings, reproduce, methods")
-ok(all(c("figures/figure3_view.png", "figures/heatmap_did.pdf", "figures/Traj_1_fits.png",
+ok(all(c("figures/summary_figure.png", "figures/heatmap_did.pdf", "figures/Traj_1_fits.png",
          "figures/Traj_6_forest.pdf", "tables/summary_table.csv", "tables/failed_trajectories.csv",
          "tables/did_contrasts_all_pairs.csv", "tables/slopes_all_pairs_tukey.csv") %in% zl),
    "ZIP has figure/table detail files")

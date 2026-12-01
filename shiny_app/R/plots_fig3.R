@@ -1,5 +1,5 @@
 # =============================================================================
-# "Figure 3 view": a two-row publication-style layout rebuilt from the live fit.
+# "Summary figure" tab: a two-row publication-style layout rebuilt from the live fit.
 # One column per trajectory (natural order). Row A: observed series (thin grey)
 # with the DiD marginal means per arm and week (95% CI). Row B: each
 # non-reference arm versus the reference, ratio of odds ratios (week t vs the
