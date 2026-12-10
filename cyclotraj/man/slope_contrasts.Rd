@@ -7,10 +7,12 @@
 slope_contrasts(model)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_continuous}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_continuous}}.}
 }
 \value{
-A tidy data frame of pairwise slope contrasts. Estimates are
+A tidy data frame of pairwise slope contrasts. For binomial fits,
+  estimates are
   differences of log-odds slopes, so \code{exp(estimate)} is the ratio of the
   two arms' per-unit-time odds ratios. The Tukey adjustment covers the
   pairwise comparisons within this one model; it does not account for fitting
@@ -20,4 +22,14 @@ A tidy data frame of pairwise slope contrasts. Estimates are
 Uses \code{emmeans::emtrends} to compare the estimated time slopes (rate of
 change per unit time on the logit scale) between every pair of treatments,
 with Tukey adjustment for multiplicity.
+}
+\details{
+For Gaussian fits, the degrees of freedom are Satterthwaite's
+(\code{lmer.df = "satterthwaite"}), and estimates are differences of slopes
+on the modeling scale. With \code{transform = "log"} the columns
+\code{ratio}, \code{ratio.LCL} and \code{ratio.UCL} are appended:
+\code{exp(estimate)} is the ratio of the two arms' geometric-mean growth per
+unit time (a row \code{"A - B"} gives A's growth over B's), with an
+unadjusted confidence interval
+\code{exp(estimate +/- qt(0.975, df) * SE)}.
 }

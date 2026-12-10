@@ -7,14 +7,24 @@
 emm_means(model)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_did}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_did}}.}
 }
 \value{
-A data frame of estimated marginal proportions (response scale) with
-  confidence limits, by treatment and timepoint.
+A data frame of estimated marginal means (response scale) with
+  confidence limits, by treatment and timepoint: proportions for binomial
+  fits.
 }
 \description{
 Means are formed on the logit scale and back-transformed, with the random
 effects held at zero, so they describe a typical unit in a typical subject
 rather than the average proportion across units.
+}
+\details{
+For Gaussian fits with \code{transform = "log"}, means are formed on the
+log scale and back-transformed with \code{emmeans::make.tran("genlog",
+offset)} (or \code{"log"} when the offset is 0), so they are geometric means
+minus the offset, on the original outcome scale (column \code{response}).
+With \code{transform = "none"} the means are on the outcome scale (column
+\code{emmean}). Degrees of freedom are Satterthwaite's.
 }

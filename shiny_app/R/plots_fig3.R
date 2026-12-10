@@ -20,7 +20,8 @@ fig3_headers <- function(res) {
   unit <- if (identical(analysis_structure(res), "subject")) "series" else "clones"
   rows <- lapply(trajs, function(tv) {
     s <- if (has_traj) d[as.character(d$trajectory) == tv, , drop = FALSE] else d
-    m <- tapply(s$perc, s$week, mean)
+    # Gaussian data have no perc; use the modelled outcome y.
+    m <- tapply(if ("perc" %in% names(s)) s$perc else s$y, s$week, mean)
     wk <- as.numeric(names(m))
     pk <- wk[which.max(m)]
     dir <- if (pk == min(wk)) "Contracting" else sprintf("Expanding, peak wk %s", format(pk))

@@ -34,12 +34,16 @@ mod_explore_ui <- function(id) {
             "individual units; the coloured line and band are the model fit for a",
             "typical unit (random effects at 0) with a pointwise 95% confidence band."),
           shiny::p("The continuous-time fit (solid line) assumes a constant rate of change",
-            "on the log-odds scale. The difference-in-differences fit (dashed line, a point",
+            "on the model scale (log odds for counts; the outcome or its log for continuous",
+            "measurements). The difference-in-differences fit (dashed line, a point",
             "per week) estimates each week separately, so it can show spikes and dips.",
             "When the two agree, the trend is steady; when they differ, the dynamics are",
             "not linear. The marginal means put every arm on one chart.")),
         controls_row(
-          bslib::input_switch(ns("log_y"), "Log scale (y)", TRUE)),
+          # continuous outcomes are drawn on the model scale, where the switch
+          # has no effect, so it is shown for count (binomial) fits only
+          shiny::conditionalPanel(sprintf("!output['%s']", ns("is_gauss")),
+            bslib::input_switch(ns("log_y"), "Log scale (y)", TRUE))),
         bslib::layout_columns(col_widths = c(6, 6, 12), fill = FALSE,
           fixed_plot(ns("fit_cont"), fit_plot_height(4)),
           fixed_plot(ns("fit_did"), fit_plot_height(4)),
@@ -49,19 +53,22 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Effects", TIPS$effects), value = "effects",
         icon = fontawesome::fa("arrows-left-right-to-line"),
         how_to_read(
-          shiny::p("Each point compares one arm with the reference arm. An odds ratio",
-            "above 1 means the arm rises faster (or falls more slowly) than the reference;",
-            "below 1 means it falls faster. Horizontal lines are unadjusted 95% confidence",
-            "intervals."),
+          shiny::p("Each point compares one arm with the reference arm. An effect above",
+            "the null value (1 for odds ratios and ratios of geometric means, 0 for",
+            "differences) means the arm rises faster (or falls more slowly) than the",
+            "reference; below it means it falls faster. Horizontal lines are unadjusted",
+            "95% confidence intervals."),
           shiny::p("Filled points are significant under the sidebar rule (by default Holm",
-            "within this model and trajectory); open points are not. The ratio-of-ORs chart",
+            "within this model and trajectory); open points are not. The by-week chart",
+            "(ratio of odds ratios, ratio of geometric-mean fold changes, or difference in",
+            "differences, following the outcome type)",
             "shows the difference-in-differences effect at each week relative to the",
-            "reference week, where it equals 1 by definition.")),
+            "reference week, where it equals the null value by definition.")),
         bslib::layout_columns(col_widths = c(12, 12), fill = FALSE,
           fixed_plot(ns("forest"), 420),
           fixed_plot(ns("did_week"), 340)),
         shiny::div(class = "d-flex flex-wrap gap-2 mb-2",
-          dl("dl_forest", "Forest (PNG)"), dl("dl_did_week", "Ratio of ORs by week (PNG)")),
+          dl("dl_forest", "Forest (PNG)"), dl("dl_did_week", "DiD effect by week (PNG)")),
         shiny::h6(class = "mt-2", "Continuous-time: each arm versus the reference"),
         reactable::reactableOutput(ns("tbl_slopes_ref")), shiny::div(dl("dl_slopes_ref")),
         shiny::h6(class = "mt-3", "Difference-in-differences: each arm versus the reference, by week"),
@@ -71,9 +78,11 @@ mod_explore_ui <- function(id) {
         how_to_read(
           shiny::p("Pick a table. P (raw) is unadjusted, P (Holm) is adjusted within this",
             "model and trajectory, and P (Tukey) is adjusted over all pairwise comparisons",
-            "of arms. Estimates on the log-odds scale have their standard error labelled",
-            "SE (log odds); z is the Wald statistic."),
-          shiny::p("The package joint Wald test uses the change over time alone; the comparison",
+            "of arms. For counts, estimates are on the log-odds scale (SE (log odds)) with",
+            "Wald z statistics; for continuous measurements they are on the modelled outcome",
+            "scale with Satterthwaite t statistics and degrees of freedom."),
+          shiny::p("The package joint test (Wald chi-square for counts, F with Satterthwaite",
+            "denominator df for continuous measurements) uses the change over time alone; the comparison",
             "columns also include the week 0 difference between arms (so they test level and shape",
             "together).")),
         controls_row(
@@ -81,13 +90,15 @@ mod_explore_ui <- function(id) {
           shiny::div(class = "pt-3", dl("dl_selected", "Download CSV"))),
         tbl_panel("omnibus",
           shiny::div(class = "small text-muted mb-1",
-                     fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", JOINT_WALD_NOTE),
+                     fontawesome::fa("triangle-exclamation", a11y = "deco"), " ",
+                     shiny::textOutput(ns("joint_note"), inline = TRUE)),
           reactable::reactableOutput(ns("tbl_wald"))),
         tbl_panel("slopes",
           shiny::div(class = "small text-muted mb-1",
             "Continuous-time model, emtrends pairwise contrasts oriented as arm minus",
-            "comparison arm; rows versus the reference come first. Odds ratio per week of",
-            "one arm relative to the other."),
+            "comparison arm; rows versus the reference come first. Effect per week of one arm",
+            "relative to the other (odds ratio for counts; ratio or difference in slope for",
+            "continuous measurements)."),
           reactable::reactableOutput(ns("tbl_slopes"))),
         tbl_panel("did_all",
           shiny::div(class = "small text-muted mb-1",
@@ -132,7 +143,21 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     ref <- shiny::reactive(levels(res()$data$treatment)[1])
     rweek <- shiny::reactive(levels(res()$data$timepoint_cat)[1])
     subject <- shiny::reactive(identical(analysis_structure(res()), "subject"))
-    ylab <- shiny::reactive(if (subject()) SUBJECT_FREQ_YLAB else FREQ_YLAB)
+    gauss <- shiny::reactive(is_gaussian(res()))
+    output$is_gauss <- shiny::reactive(isTRUE(tryCatch(gauss(), error = function(e) FALSE)))
+    shiny::outputOptions(output, "is_gauss", suspendWhenHidden = FALSE)
+    sc <- shiny::reactive(res_scale(res()))
+    ylab <- shiny::reactive(if (gauss()) model_scale_label(res()$data)
+                            else if (subject()) SUBJECT_FREQ_YLAB else FREQ_YLAB)
+    emm_ylab <- shiny::reactive(if (gauss()) emm_scale_label(res()$data) else ylab())
+    output$joint_note <- shiny::renderText(joint_note(res_family(res())))
+    # Table picker wording follows the family (joint F tests for Gaussian fits).
+    shiny::observeEvent(gauss(), {
+      ch <- EXPLORE_TABLES
+      if (gauss()) names(ch)[ch == "omnibus"] <- "Omnibus tests (joint F, Satterthwaite)"
+      shiny::updateSelectInput(session, "tbl_which", choices = ch,
+                               selected = input$tbl_which %|0|% "omnibus")
+    }, ignoreInit = TRUE)
     log_y <- shiny::reactive(if (is.null(input$log_y)) TRUE else isTRUE(input$log_y))
 
     output$failed <- shiny::renderUI(failed_notice(res()))
@@ -199,9 +224,9 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
                                     ylab = ylab(), log_y = log_y(), dark = dk)
     b_did <- function(dk) plot_fit(sub_data(), tr()$did, "Difference-in-differences fit",
                                    ylab = ylab(), log_y = log_y(), dark = dk)
-    b_emm <- function(dk) plot_emm(tr(), ylab(), log_y(), dk)
-    b_forest <- function(dk) plot_forest_vs_ref(eff(), ref(), rule(), rweek(), dk)
-    b_week <- function(dk) plot_did_by_week(eff(), ref(), rule(), rweek(), dk)
+    b_emm <- function(dk) plot_emm(tr(), emm_ylab(), log_y(), dk)
+    b_forest <- function(dk) plot_forest_vs_ref(eff(), ref(), rule(), rweek(), dk, scale = sc())
+    b_week <- function(dk) plot_did_by_week(eff(), ref(), rule(), rweek(), dk, scale = sc())
     alt <- function(type) shiny::reactive(plot_alt_text(type, res(), cur_traj(), rule()))
 
     # Heights scale with the number of facets or rows (ui_helpers.R), so the
@@ -229,26 +254,29 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       patchwork::wrap_plots(b_cont(FALSE), b_did(FALSE), ncol = 2), 14, 5.5)
     output$dl_emm_png <- png_dl("marginal_means.png", function() b_emm(FALSE), 7, 5)
     output$dl_forest <- png_dl("forest.png", function() b_forest(FALSE), 10, 4.5)
-    output$dl_did_week <- png_dl("did_by_week.png", function() b_week(FALSE), 10, 3.8)
+    output$dl_did_week <- png_dl("did_by_week.png",
+                                 function() b_week(FALSE), 10, 3.8)
 
     # ---- tables ----
     wald_df <- shiny::reactive(wald_table_df(res()$omnibus, cur_traj(), ref()))
-    slopes_df <- shiny::reactive(slopes_table_df(slopes_vs_ref(tr(), ref()), ref()))
+    with_scale <- function(d) { attr(d, "scale") <- sc(); d }
+    slopes_df <- shiny::reactive(with_scale(slopes_table_df(slopes_vs_ref(tr(), ref()), ref())))
     slopes_ref_df <- shiny::reactive(slopes_ref_table_df(eff(), ref()))
-    did_df <- shiny::reactive(did_ref_table_df(did_vs_ref(tr(), ref()), ref()))
+    did_df <- shiny::reactive(with_scale(did_ref_table_df(did_vs_ref(tr(), ref()), ref())))
     did_all_df <- shiny::reactive(did_all_table_df(tr()$did_contrasts,
                                                    levels(tr()$did@frame$treatment), ref()))
     emm_df <- shiny::reactive(emm_table_df(tr()$emmeans, ref()))
-    effects_df <- shiny::reactive(effects_table_df(eff(), ref()))
+    effects_df <- shiny::reactive(effects_table_df(eff(), ref(), sc()))
 
-    output$tbl_slopes_ref <- reactable::renderReactable(slopes_ref_reactable(slopes_ref_df(), dark()))
+    output$tbl_slopes_ref <- reactable::renderReactable(slopes_ref_reactable(slopes_ref_df(), dark(), sc()))
     output$tbl_did <- reactable::renderReactable(did_ref_reactable(did_df(), dark()))
     output$tbl_wald <- reactable::renderReactable(wald_reactable(wald_df(), dark()))
     output$tbl_slopes <- reactable::renderReactable(slopes_reactable(slopes_df(), dark()))
-    output$tbl_did_all <- reactable::renderReactable(did_all_reactable(did_all_df(), dark()))
+    output$tbl_did_all <- reactable::renderReactable(did_all_reactable(did_all_df(), dark(), sc()))
     output$tbl_emm <- reactable::renderReactable(
-      emm_reactable(emm_df(), if (subject()) "subject" else "clone", dark()))
-    output$tbl_effects <- reactable::renderReactable(effects_reactable(effects_df(), dark()))
+      emm_reactable(emm_df(), if (subject()) "subject" else "clone", dark(),
+                    label = if (gauss()) emm_ylab() else NULL))
+    output$tbl_effects <- reactable::renderReactable(effects_reactable(effects_df(), dark(), sc()))
     output$re_struct <- shiny::renderUI(shiny::div(class = "small mb-2",
       shiny::tags$b("Model: "), analysis_re_label(res()), "."))
     output$tbl_diag <- reactable::renderReactable(diag_reactable(diag_table_df(diag()), dark()))
@@ -270,18 +298,20 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       filename = function() fname(paste0(name, ".csv")),
       content = function(f) utils::write.csv(data_fun(), f, row.names = FALSE))
     output$dl_slopes_ref <- csv_dl("slopes_vs_reference", function()
-      { e <- eff(); e[e$model == "slope", , drop = FALSE] })
-    output$dl_did <- csv_dl("did_vs_reference", function() did_vs_ref(tr(), ref()))
+      { e <- eff(); export_names(e[e$model == "slope", , drop = FALSE], res()) })
+    output$dl_did <- csv_dl("did_vs_reference", function()
+      export_names(did_vs_ref(tr(), ref()), res()))
     which_tbl <- shiny::reactive(input$tbl_which %|0|% "omnibus")
     output$dl_selected <- shiny::downloadHandler(
       filename = function() fname(paste0(switch(which_tbl(),
-        omnibus = "joint_wald", slopes = "slopes_all_pairs_tukey",
-        did_all = "did_all_pairs_tukey", emm = "marginal_means_percent",
+        omnibus = if (gauss()) "joint_f" else "joint_wald", slopes = "slopes_all_pairs_tukey",
+        did_all = "did_all_pairs_tukey",
+        emm = if (gauss()) "marginal_means" else "marginal_means_percent",
         effects = "effects_vs_reference"), ".csv")),
       content = function(f) utils::write.csv(switch(which_tbl(),
-        omnibus = wald_df(), slopes = slopes_vs_ref(tr(), ref()),
+        omnibus = wald_df(), slopes = export_names(slopes_vs_ref(tr(), ref()), res()),
         did_all = as.data.frame(tr()$did_contrasts), emm = emm_df(),
-        effects = eff()), f, row.names = FALSE))
+        effects = export_names(eff(), res())), f, row.names = FALSE))
 
     list(traj = cur_traj)
   })

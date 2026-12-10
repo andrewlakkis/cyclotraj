@@ -19,12 +19,15 @@ load_example_fit <- function(path) {
 # Number of live fits run in this R process (read by the tests).
 fit_count <- function() getOption("cyclotraj_app.fit_count", 0L)
 
-run_fit_with_progress <- function(prepared, drop_patient, structure = "nested") {
+run_fit_with_progress <- function(prepared, drop_patient, structure = "nested",
+                                  re_opts = NULL) {
   options(cyclotraj_app.fit_count = fit_count() + 1L)
   n <- length(trajectory_levels(prepared))
-  shiny::withProgress(message = "Fitting GLMMs", value = 0, {
+  gauss <- identical(attr(prepared, "cyclotraj_family"), "gaussian")
+  shiny::withProgress(message = if (gauss) "Fitting LMMs" else "Fitting GLMMs", value = 0, {
     res <- safe_run_analysis(prepared, drop_patient, progress = function(i, n, label)
-      shiny::incProgress(1 / n, detail = label), structure = structure)
+      shiny::incProgress(1 / n, detail = label), structure = structure,
+      re_opts = re_opts)
     shiny::setProgress(1, detail = "computing tests")
     enrich_analysis(res)
   })
@@ -38,7 +41,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
 
     fit_event <- shiny::reactive({
-      if (identical(data$source(), "example")) return(data$data_key())
+      if (data$source() %in% AUTO_FIT_SOURCES) return(data$data_key())
       b <- data$fit_click()
       if (is.null(b) || !isTRUE(b > 0)) return(NULL)
       b
@@ -49,7 +52,8 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
       res <- if (!is.null(precomputed) && identical(precomputed$key, key)) {
         precomputed$analysis
       } else {
-        run_fit_with_progress(data$prepared(), data$drop_patient(), data$structure())
+        run_fit_with_progress(data$prepared(), data$drop_patient(), data$structure(),
+                              re_opts = if (is.null(data$re_opts)) NULL else data$re_opts())
       }
       if (is.null(res$effects)) res <- enrich_analysis(res)
       if (is.null(res$structure)) res$structure <- "nested"
@@ -61,7 +65,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
       # req() error raised inside the body, which would pin an unfitted upload.
       # An upload that has never been fitted shows nothing (silently).
       shiny::bindCache({
-        if (!identical(data$source(), "example")) shiny::req(isTRUE(data$fit_click() > 0))
+        if (!data$source() %in% AUTO_FIT_SOURCES) shiny::req(isTRUE(data$fit_click() > 0))
         data$data_key()
       }) |>
       shiny::bindEvent(fit_event(), ignoreNULL = FALSE)
@@ -82,15 +86,19 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
         shiny::tags$b("Loaded: "),
         if (isTRUE(data$no_clone()))
           sprintf("%d series (one per subject), %d arms", nlevels(d$patient_id), nlevels(d$treatment))
+        else if (identical(attr(d, "cyclotraj_family"), "gaussian"))
+          sprintf("%s units, %d subjects, %d arms (continuous outcome)",
+                  format(nlevels(d$clone_id), big.mark = ","), nlevels(d$patient_id),
+                  nlevels(d$treatment))
         else sprintf("%s clones, %d patients, %d arms", format(nlevels(d$clone_id), big.mark = ","),
                      nlevels(d$patient_id), nlevels(d$treatment)),
         shiny::br(), shiny::tags$b("Reference: "), arm_label(levels(d$treatment)[1]),
         sprintf(", week %s", levels(d$timepoint_cat)[1]),
         shiny::br(), shiny::tags$b("Model: "),
-        re_label(data$structure(), data$drop_patient()))
+        data_re_label(data))
       if (is.null(fitted)) {
         lines <- c(lines, list(shiny::br(), shiny::span(class = "text-muted",
-          if (!identical(data$source(), "example")) "Not fitted yet: press Fit models." else "Fitting...")))
+          if (!data$source() %in% AUTO_FIT_SOURCES) "Not fitted yet: press Fit models." else "Fitting...")))
       } else {
         nf <- nrow(fitted$failed)
         lines <- c(lines, list(shiny::br(), shiny::tags$b("Fitted: "),
@@ -105,4 +113,15 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
 
     list(analysis = analysis, key = key, stale = stale)
   })
+}
+
+# Sources fitted automatically (bundled synthetic data); uploads and the
+# subject-level demo wait for the Fit button.
+AUTO_FIT_SOURCES <- c("example")
+
+# Random-effects label of the current sidebar settings.
+data_re_label <- function(data) {
+  fam <- if (is.null(data$family)) "binomial" else data$family()
+  re_label(data$structure(), data$drop_patient(),
+           if (is.null(data$re_opts)) NULL else data$re_opts(), fam)
 }

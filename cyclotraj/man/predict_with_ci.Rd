@@ -4,11 +4,17 @@
 \alias{predict_with_ci}
 \title{Population-level predictions with confidence bands}
 \usage{
-predict_with_ci(model, data, level = 0.95, n_grid = 100)
+predict_with_ci(
+  model,
+  data,
+  level = 0.95,
+  n_grid = 100,
+  scale = c("model", "response")
+)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_continuous}} or
-\code{\link{fit_did}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_continuous}} or \code{\link{fit_did}}.}
 
 \item{data}{The \code{cyclotraj_data} the model was fit on (used to build the
 prediction grid and align factor levels).}
@@ -16,11 +22,24 @@ prediction grid and align factor levels).}
 \item{level}{Confidence level (default 0.95).}
 
 \item{n_grid}{Number of time points in the grid for the continuous model.}
+
+\item{scale}{Gaussian fits only (ignored for binomial fits, which are always
+returned as percentages): \code{"model"} (the default) returns the fit and
+band on the modeling scale \code{y}; \code{"response"} back-transforms a
+log-scale fit to the outcome scale as \code{exp(.) - offset} (a geometric
+mean minus the offset). For Gaussian fits the band is
+\code{eta +/- qt * se} (identity link), where the t quantile uses the
+smallest Satterthwaite df among the fixed effects (a conservative choice;
+a plain \code{lmerMod} without df falls back to \code{qnorm}), and the
+continuous-model grid
+spans \code{range(data$timepoint_num)}, which is the exact-time range when
+\code{time_exact} was used.}
 }
 \value{
 A data frame with \code{treatment}, \code{timepoint_num},
-  \code{fitted}, \code{lower}, \code{upper} (all on the percentage scale,
-  0-100).
+  \code{fitted}, \code{lower}, \code{upper}: on the percentage scale
+  (0-100) for binomial fits, on the scale chosen by \code{scale} for
+  Gaussian fits.
 }
 \description{
 Computes fitted proportions and 95% confidence limits for a fitted GLMM.

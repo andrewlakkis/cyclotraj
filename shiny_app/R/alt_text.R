@@ -30,36 +30,43 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
   subject <- identical(analysis_structure(res), "subject")
   unit <- if (subject) "subject" else "clone"
   eff <- res$effects[res$effects$trajectory == traj, , drop = FALSE]
+  gauss <- is_gaussian(res)
+  sc <- res_scale(res)
+  slope_q <- if (gauss) tolower(eff_label(sc, "slope")) else "odds ratio per week"
+  did_q <- if (gauss) tolower(eff_label(sc, "did")) else "ratio of odds ratios"
+  y_q <- if (gauss) "the modelled outcome" else sprintf("typical-%s frequency", unit)
+  test_w <- if (gauss) "F" else "Wald"
   out <- switch(type,
     heatmap = {
       d <- heatmap_df(res, model, test, rule)
       n_sig <- if (is.null(d)) 0 else sum(d$sig)
-      sprintf(paste0("Heatmap of omnibus Wald tests for each arm versus %s in %d trajector%s ",
+      sprintf(paste0("Heatmap of omnibus ", test_w, " tests for each arm versus %s in %d trajector%s ",
                      "(%s model, %s); %d of %d tiles significant %s."),
               ref_lab, length(res$trajectories), if (length(res$trajectories) == 1) "y" else "ies",
               if (model == "did") "difference-in-differences" else "continuous-time",
-              if (test == "int") "package joint Wald test" else "joint Wald test including the week-0 difference",
+              if (test == "int") paste("package joint", test_w, "test")
+              else paste("joint", test_w, "test including the week-0 difference"),
               n_sig, if (is.null(d)) 0L else nrow(d),
               if (identical(rule, "raw")) rule_phrase(rule) else
                 "after Holm adjustment across arms within each trajectory")
     },
     fit_cont = , fit_did = {
-      sprintf(paste0("Line chart of the %s fit for %s: typical-%s frequency over weeks in ",
+      sprintf(paste0("Line chart of the %s fit for %s: %s over weeks in ",
                      "each arm with pointwise 95%% confidence bands over the observed %s series."),
               if (type == "fit_cont") "continuous-time" else "difference-in-differences",
-              traj_name(traj), unit, unit)
+              traj_name(traj), y_q, unit)
     },
     emm = {
-      sprintf("Line chart of DiD marginal means for %s: typical-%s frequency by week for %s.",
-              traj_name(traj), unit,
+      sprintf("Line chart of DiD marginal means for %s: %s by week for %s.",
+              traj_name(traj), if (gauss) "the marginal mean outcome" else sprintf("typical-%s frequency", unit),
               and_list(arm_label(arm_display_order(levels(res$data$treatment), ref), ref)))
     },
     forest = {
       e <- apply_rule(eff, rule)
       s <- e$arm[e$model == "slope" & e$sig]
       nd <- sum(e$model == "did" & e$sig)
-      sprintf("Forest plot of odds ratio per week versus %s for %s; %s; %d of %d DiD week effects significant %s.",
-              ref_lab, traj_name(traj),
+      sprintf("Forest plot of %s versus %s for %s; %s; %d of %d DiD week effects significant %s.",
+              slope_q, ref_lab, traj_name(traj),
               if (length(s)) paste(and_list(arm_label(s)), "significant", rule_phrase(rule))
               else paste("no slope effect significant", rule_phrase(rule)),
               nd, sum(e$model == "did"), rule_phrase(rule))
@@ -68,8 +75,8 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
       e <- apply_rule(eff, rule)
       e <- e[e$model == "did", , drop = FALSE]
       s <- e[e$sig, , drop = FALSE]
-      sprintf("Chart of the ratio of odds ratios by week versus %s for %s, one panel per arm; %s.",
-              ref_lab, traj_name(traj),
+      sprintf("Chart of the %s by week versus %s for %s, one panel per arm; %s.",
+              did_q, ref_lab, traj_name(traj),
               if (nrow(s)) paste0("significant ", rule_phrase(rule), ": ",
                                   and_list(sprintf("%s week %s", arm_label(s$arm), format(s$time))))
               else paste("no week significant", rule_phrase(rule)))
@@ -78,8 +85,8 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
       if (is.null(arm)) arm <- arm_display_order(levels(res$data$treatment), ref)[2]
       d <- arm_across_df(res, arm, rule)
       n_sig <- if (is.null(d)) 0L else sum(d$sig)
-      sprintf("Forest plot of the slope odds ratio per week of %s versus %s in each trajectory; significant %s in %d of %d.",
-              arm_label(arm), ref_lab, rule_phrase(rule), n_sig, if (is.null(d)) 0L else nrow(d))
+      sprintf("Forest plot of the slope %s of %s versus %s in each trajectory; significant %s in %d of %d.",
+              if (gauss) slope_q else "odds ratio per week", arm_label(arm), ref_lab, rule_phrase(rule), n_sig, if (is.null(d)) 0L else nrow(d))
     },
     figure3 = {
       tg <- agreement_tags(res$effects, rule)

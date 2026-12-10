@@ -125,6 +125,25 @@ subset and excluded labels can also be chosen there.
   units nested one to one in subjects and offers to switch, and it warns when the counts
   look like percentages.
 
+## Continuous outcomes (Gaussian)
+
+For an uploaded file, the **Outcome type** switch chooses between counts out of a total
+(binomial, the default) and a **continuous measurement (Gaussian)**. The Gaussian path
+maps an outcome column in place of count and total, optionally an exact-time column
+(used by the continuous-time model, while the DiD model keeps the binned timepoints),
+and offers a transform (none, or log(y + offset) with a chosen offset) and three
+uncorrelated random-effect options: a subject random slope, a unit random slope, and a
+subject-level random treatment-by-time term. A synthetic continuous example is bundled
+with the package (`read_example_data("continuous")`) and is offered as a data source.
+
+Both models are then Gaussian linear mixed models fitted by REML; omnibus tests are joint
+F tests and coefficient tests are t tests, all with Satterthwaite degrees of freedom.
+Under the log transform, effects read as ratios of geometric means, and every label,
+forest-plot reference line and axis follows the active scale (`cyclotraj::effect_label()`
+and `cyclotraj::null_value()`; a log axis only for the ratio scales). The Summary figure
+tab, the percentage guard and the frequency (%) previews apply to counts only and are
+hidden for Gaussian fits.
+
 ## Significance rule
 
 By default, effects versus the reference arm are flagged with Holm adjustment within each
@@ -184,6 +203,7 @@ Rscript shiny_app/tests/check_wp1.R   # statistics, robustness, cache, server ou
 Rscript shiny_app/tests/check_wp2.R   # Summary figure, summary, subject-level data, export, reproduce.R
 Rscript shiny_app/tests/check_wp3.R   # dark mode, alt text, template, onboarding, heatmap click
 Rscript shiny_app/tests/check_wp4.R   # arm order, legends, chip contrast, wording, stale exports
+Rscript shiny_app/tests/check_wp5.R   # Gaussian path: upload, fit, tables, plots, export
 bash shiny_app/tests/boot_check.sh    # boots the app, checks HTTP 200, lang="en", tab order
 ```
 

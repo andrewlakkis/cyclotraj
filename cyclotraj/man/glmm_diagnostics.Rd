@@ -7,13 +7,16 @@
 glmm_diagnostics(model)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_continuous}} or
-\code{\link{fit_did}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_continuous}} or \code{\link{fit_did}}.}
 }
 \value{
 A one-row data frame with the number of observations, whether the fit
   is singular, any convergence-warning messages, and the estimated
-  random-effect standard deviations for clone and patient.
+  random-effect standard deviations for clone and patient (the intercept
+  terms). For Gaussian fits two columns are appended: \code{sd_residual}
+  (the residual standard deviation) and \code{re_formula} (the
+  random-effects string fitted).
 }
 \description{
 Convergence and singularity diagnostics for a fitted GLMM

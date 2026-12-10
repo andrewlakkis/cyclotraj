@@ -14,7 +14,13 @@ prepare_clone_data(
   total = "n_tcells_tp",
   trajectory = "k",
   treatment_ref = NULL,
-  trajectory_exclude = "Other"
+  trajectory_exclude = "Other",
+  family = c("binomial", "gaussian"),
+  outcome = "y",
+  transform = c("none", "log"),
+  offset = 1,
+  time_exact = NULL,
+  keep = NULL
 )
 }
 \arguments{
@@ -36,13 +42,43 @@ arm.}
 \item{trajectory_exclude}{Character vector of trajectory labels to drop
 (e.g. \code{"Other"} for non-selected clones). Ignored if \code{trajectory}
 is \code{NULL}.}
+
+\item{family}{Outcome family, set once here and read by every downstream
+function: \code{"binomial"} (the default; a count out of a sample total,
+modeled with a binomial GLMM) or \code{"gaussian"} (a continuous
+measurement, modeled with a linear mixed model). Stored as
+\code{attr(, "cyclotraj_family")}.}
+
+\item{outcome}{Gaussian only: the column holding the continuous measurement.
+Ignored for the binomial family.}
+
+\item{transform}{Gaussian only: \code{"none"} models the outcome as is;
+\code{"log"} models \code{log(outcome + offset)}, so effects
+exponentiate to ratios of geometric means. Ignored for the binomial family.}
+
+\item{offset}{Gaussian only: the constant added before taking logs (default
+1, which keeps zeros finite). Use 0 for a strictly positive outcome.}
+
+\item{time_exact}{Gaussian only, optional: a column of exact observation
+times (e.g. \code{day / 7}). If given, \code{timepoint_num} (used by the
+continuous-time model) comes from this column while \code{timepoint_cat}
+(used by the difference-in-differences model) stays the binned
+\code{timepoint}.}
+
+\item{keep}{Optional character vector of extra columns carried through
+unchanged, for use in custom random-effects terms (see the \code{random}
+argument of \code{\link{fit_continuous}}).}
 }
 \value{
 A data frame of class \code{cyclotraj_data} with standardized columns:
   \code{clone_id}, \code{patient_id}, \code{treatment} (factor, reference
   first), \code{timepoint_num} (numeric), \code{timepoint_cat} (factor,
-  baseline first), \code{count}, \code{total}, \code{perc}, and (if supplied)
-  \code{trajectory} (factor).
+  baseline first), (if supplied) \code{trajectory} (factor), any \code{keep}
+  columns, and the outcome columns: \code{count}, \code{total}, \code{perc}
+  for the binomial family, or \code{y_raw} (the outcome as supplied) and
+  \code{y} (the modeling scale) for the Gaussian family. Attributes
+  \code{cyclotraj_family} and \code{cyclotraj_transform} (a list with
+  \code{type} and \code{offset}) record how the data are to be modeled.
 }
 \description{
 Validates and standardizes a long-format data set (one row per
@@ -60,9 +96,21 @@ Validation is strict by design, because the failure modes it guards
   through character for non-numeric columns, so a factor-valued count yields
   its labels rather than its integer level codes; non-integer values are
   rounded with a warning.
+
+  For the Gaussian family the outcome must be numeric, finite and
+  non-missing. Rows with a missing outcome must be dropped beforehand;
+  unbalanced panels, including units that drop out early, are fine for a
+  linear mixed model. Treatment may vary within a subject (for example a
+  xenograft model carrying both a treated and a control arm).
 }
 \examples{
 d <- prepare_clone_data(read_example_data())
 levels(d$treatment)
+
+g <- prepare_clone_data(read_example_data("continuous"), clone = "unit_id",
+                        patient = "subject_id", timepoint = "week",
+                        trajectory = "cluster", family = "gaussian",
+                        outcome = "volume", transform = "log")
+head(g)
 
 }

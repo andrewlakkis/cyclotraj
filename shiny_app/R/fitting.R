@@ -39,6 +39,7 @@ design_check <- function(prepared, structure = "nested") {
   add <- function(level, scope, msg)
     rows[[length(rows) + 1]] <<- data.frame(level = level, scope = scope,
                                             message = msg, stringsAsFactors = FALSE)
+  gauss <- identical(attr(prepared, "cyclotraj_family"), "gaussian")
   d <- as.data.frame(prepared)
   if (!nrow(d)) {
     add("error", "overall", "No rows left after preparing the data.")
@@ -88,7 +89,7 @@ design_check <- function(prepared, structure = "nested") {
       if (!any(as.character(sa$timepoint_cat) != ref_lab))
         add("error", s, sprintf("Arm %s has no timepoint other than the reference week.",
                                 arm_label(a)))
-      if (sum(sa$count) == 0)
+      if (!gauss && sum(sa$count) == 0)
         add("warning", s, sprintf(
           "Arm %s has all-zero counts here; its estimates will be unstable.",
           arm_label(a)))
@@ -101,13 +102,15 @@ design_check <- function(prepared, structure = "nested") {
 # (so cyclotraj::results_table still works) with extra elements `failed`
 # (data.frame trajectory/reason) and `warnings` (named list).
 safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
-                              structure = c("nested", "subject")) {
+                              structure = c("nested", "subject"), re_opts = NULL) {
   if (!inherits(prepared, "cyclotraj_data"))
     stop("`prepared` must come from cyclotraj::prepare_clone_data().")
   structure <- match.arg(structure)
+  family <- attr(prepared, "cyclotraj_family") %|0|% "binomial"
   # One series per subject: clone_id carries the subject, so only one random
   # intercept may be fitted.
   if (structure == "subject") drop_patient <- TRUE
+  fit_re <- fit_re_args(re_opts, structure, drop_patient, family)
   ref <- levels(prepared$treatment)[1]
   has_traj <- "trajectory" %in% names(prepared)
   trajs <- trajectory_levels(prepared)
@@ -130,7 +133,9 @@ safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
     w <- character(0)
     fit <- tryCatch(
       withCallingHandlers(
-        cyclotraj::analyze_trajectory(sub, drop_patient = drop_patient, label = tv),
+        do.call(cyclotraj::analyze_trajectory,
+                c(list(sub, drop_patient = drop_patient, label = tv, family = family),
+                  fit_re)),
         warning = function(cw) {
           w <<- c(w, conditionMessage(cw)); invokeRestart("muffleWarning")
         },
@@ -160,6 +165,14 @@ safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
               warnings = warns, design = dc, reference = ref,
               drop_patient = isTRUE(drop_patient), structure = structure,
               ref_week = ref_week_of(prepared))
+  # Family and scale only for Gaussian fits, so binomial analyses (and the
+  # precomputed example) keep exactly their previous shape.
+  if (identical(family, "gaussian")) {
+    out$family <- family
+    out$scale <- if (length(results)) cyclotraj::effect_scale(results[[1]]$continuous)
+                 else cyclotraj::effect_scale(prepared)
+    out$re_opts <- re_opts_clean(re_opts)
+  }
   class(out) <- "cyclotraj_analysis"
   out
 }
@@ -172,15 +185,62 @@ STRUCTURE_CHOICES <- c(
 
 SUBJECT_RE_LABEL <- "Random intercept: subject only (no unit level)"
 
-# Plain-language random-effects structure actually fitted.
-re_label <- function(structure = "nested", drop_patient = FALSE) {
-  if (identical(structure, "subject")) SUBJECT_RE_LABEL
-  else if (isTRUE(drop_patient)) "Random intercept: clone only (patient random effect dropped)"
-  else "Random intercepts: clone and patient"
+# Random-effect options of the Gaussian path (checkboxes in the sidebar):
+# subject_slope, unit_slope, trt_time (subject-level random treatment by time).
+re_opts_clean <- function(re_opts) {
+  list(subject_slope = isTRUE(re_opts$subject_slope),
+       unit_slope = isTRUE(re_opts$unit_slope),
+       trt_time = isTRUE(re_opts$trt_time))
+}
+
+# Map the options onto cyclotraj's fitting arguments. With one series per
+# subject clone_id carries the subject, so a subject slope is a unit slope and
+# the subject-level treatment-by-time term (which needs patient_id) is not
+# available. Binomial fits keep the package defaults.
+fit_re_args <- function(re_opts, structure = "nested", drop_patient = FALSE,
+                        family = "binomial") {
+  o <- re_opts_clean(re_opts)
+  if (!identical(family, "gaussian") || !any(unlist(o))) return(list())
+  if (identical(structure, "subject") || isTRUE(drop_patient)) {
+    return(list(re_unit = if (o$unit_slope || o$subject_slope) "slope" else "intercept"))
+  }
+  list(re_unit = if (o$unit_slope) "slope" else "intercept",
+       re_subject = if (o$subject_slope) "slope" else "intercept",
+       random_trt_time = o$trt_time)
+}
+
+# Plain-language random-effects structure actually fitted. `re` (optional) is
+# the random-effects string of a fitted model, appended verbatim.
+re_label <- function(structure = "nested", drop_patient = FALSE, re_opts = NULL,
+                     family = "binomial", re = NULL) {
+  base <- if (identical(structure, "subject")) SUBJECT_RE_LABEL
+    else if (isTRUE(drop_patient)) "Random intercept: clone only (patient random effect dropped)"
+    else "Random intercepts: clone and patient"
+  if (!identical(family, "gaussian")) return(base)
+  args <- fit_re_args(re_opts, structure, drop_patient, family)
+  extra <- c(if (identical(args$re_unit, "slope"))
+               if (identical(structure, "subject")) "subject random slope" else "unit random slope",
+             if (identical(args$re_subject, "slope")) "subject random slope",
+             if (isTRUE(args$random_trt_time)) "subject-level random treatment by time")
+  if (identical(structure, "subject")) base <- "Random intercept: subject only (no unit level)"
+  else base <- sub("clone", "unit", sub("patient", "subject", base))
+  out <- if (length(extra)) paste0(base, "; ", paste(extra, collapse = ", "), " (uncorrelated)") else base
+  if (!is.null(re)) out <- paste0(out, " [", re, "]")
+  out
 }
 analysis_structure <- function(res) res$structure %|0|% "nested"
-analysis_re_label <- function(res)
-  re_label(analysis_structure(res), isTRUE(res$drop_patient))
+analysis_re_label <- function(res) {
+  if (!is_gaussian(res))
+    return(re_label(analysis_structure(res), isTRUE(res$drop_patient)))
+  re <- NULL
+  if (length(res$trajectories)) {
+    tr <- res$trajectories[[1]]
+    rc <- attr(tr$continuous, "cyclotraj_re"); rd <- attr(tr$did, "cyclotraj_re")
+    re <- if (identical(rc, rd)) rc else paste0("continuous: ", rc, "; DiD: ", rd)
+  }
+  re_label(analysis_structure(res), isTRUE(res$drop_patient), res$re_opts,
+           "gaussian", re)
+}
 
 # Reference week label (first level of timepoint_cat) and its numeric value.
 ref_week_of <- function(prepared) {
@@ -259,12 +319,25 @@ nested_one_to_one <- function(prepared) {
 # The single preparation path shared by the app, the tests and reproduce.R.
 # cols: named list (clone, patient, treatment, timepoint, count, total,
 # trajectory or NULL). structure "subject" sets clone := patient.
+# Gaussian: family = "gaussian" with cols$outcome (and optionally
+# cols$time_exact) mapped; transform/offset as in prepare_clone_data().
 prepare_for_app <- function(raw, cols, structure = "nested", treatment_ref = NULL,
                             trajectory_exclude = "Other", ref_week = NULL,
-                            trajectories = NULL) {
+                            trajectories = NULL, family = "binomial",
+                            outcome = NULL, transform = "none", offset = 1,
+                            time_exact = NULL) {
   clone_col <- if (identical(structure, "subject") || is.null(cols$clone) ||
                    identical(cols$clone, "(none)")) cols$patient else cols$clone
-  out <- cyclotraj::prepare_clone_data(raw, clone = clone_col, patient = cols$patient,
+  out <- if (identical(family, "gaussian")) {
+    te <- time_exact %|0|% cols$time_exact
+    if (identical(te, "(none)")) te <- NULL
+    cyclotraj::prepare_clone_data(raw, clone = clone_col, patient = cols$patient,
+      treatment = cols$treatment, timepoint = cols$timepoint,
+      trajectory = cols$trajectory, treatment_ref = treatment_ref,
+      trajectory_exclude = trajectory_exclude, family = "gaussian",
+      outcome = outcome %|0|% cols$outcome, transform = transform,
+      offset = offset, time_exact = te)
+  } else cyclotraj::prepare_clone_data(raw, clone = clone_col, patient = cols$patient,
     treatment = cols$treatment, timepoint = cols$timepoint, count = cols$count,
     total = cols$total, trajectory = cols$trajectory, treatment_ref = treatment_ref,
     trajectory_exclude = trajectory_exclude)

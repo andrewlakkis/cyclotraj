@@ -13,12 +13,17 @@ results_table(x)
 A data frame with columns \code{trajectory}, \code{model}
   (\code{"continuous"} or \code{"did"}), \code{treatment} (the non-reference
   arm being compared with the reference), \code{df} (degrees of freedom of the
-  joint test), \code{chisq} and \code{p_value}. The p-values are the raw
+  joint test), \code{chisq} and \code{p_value}. For Gaussian analyses the
+  columns are \code{trajectory}, \code{model}, \code{treatment}, \code{df},
+  \code{den_df}, \code{F}, \code{p_value} (joint F tests with
+  Satterthwaite denominator df). The p-values are the raw
   omnibus p-values: they are not adjusted across arms, parameterizations or
   trajectories, so apply a correction if the whole table is screened at once.
 }
 \description{
-Collates the \code{\link{joint_wald}} omnibus test (does each treatment arm's
-trajectory differ from the reference arm's, in level and/or in shape?) for
-both parameterizations into a single long table.
+Collates the \code{\link{joint_wald}} omnibus test (does each treatment arm
+change over time differently from the reference arm? Only the
+treatment-by-time interaction terms are tested, so a difference in level at
+the reference timepoint alone does not count) for both parameterizations
+into a single long table.
 }

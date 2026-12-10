@@ -29,7 +29,8 @@ COLUMN_SYNONYMS <- list(
   timepoint  = c("timepoint", "week", "time", "visit", "day"),
   count      = c("n", "count", "cells"),
   total      = c("n_tcells_tp", "total", "denominator", "n_total"),
-  trajectory = c("k", "trajectory", "cluster")
+  trajectory = c("k", "trajectory", "cluster"),
+  outcome    = c("y", "outcome", "value", "volume", "measurement")
 )
 
 # Guess the mapping from file column names to fields. Case-insensitive, by

@@ -4,7 +4,18 @@
 \alias{run_clone_analysis}
 \title{Run the full trajectory analysis pipeline}
 \usage{
-run_clone_analysis(data, prepare = TRUE, drop_patient = FALSE, ...)
+run_clone_analysis(
+  data,
+  prepare = TRUE,
+  drop_patient = FALSE,
+  family = NULL,
+  re_unit = c("intercept", "slope"),
+  re_subject = c("intercept", "slope"),
+  random_trt_time = FALSE,
+  random = NULL,
+  re_did = NULL,
+  ...
+)
 }
 \arguments{
 \item{data}{Either a raw data frame (in which case \code{prepare = TRUE}
@@ -15,12 +26,23 @@ standardizes it) or an already-prepared \code{cyclotraj_data} frame.}
 
 \item{drop_patient}{Drop the patient random intercept in all fits.}
 
+\item{family}{\code{NULL} (default) takes the family from the prepared data.
+When \code{prepare = TRUE} a non-\code{NULL} value is also forwarded to
+\code{\link{prepare_clone_data}} (as are \code{outcome},
+\code{transform}, \code{offset} and \code{time_exact} through
+\code{...}).}
+
+\item{re_unit, re_subject, random_trt_time, random, re_did}{Random-effects
+settings passed to \code{\link{analyze_trajectory}} (\code{re_did}
+overrides them for the difference-in-differences model only).}
+
 \item{...}{Passed to \code{\link{prepare_clone_data}} when \code{prepare = TRUE}.}
 }
 \value{
 An object of class \code{cyclotraj_analysis}: a list with \code{data}
-  (the prepared data) and \code{trajectories} (a named list of
-  \code{cyclotraj_traj} results, one per successfully fitted group).
+  (the prepared data), \code{trajectories} (a named list of
+  \code{cyclotraj_traj} results, one per successfully fitted group),
+  \code{family} and \code{scale} (see \code{\link{effect_scale}}).
 }
 \description{
 The single entry point. Optionally prepares the data, then fits and analyzes
@@ -37,5 +59,13 @@ returned \code{trajectories} list contains only the groups that succeeded.
 \donttest{
 res <- run_clone_analysis(read_example_data())
 results_table(res)
+
+## a continuous outcome, modeled on the log scale
+g <- run_clone_analysis(read_example_data("continuous"), clone = "unit_id",
+                        patient = "subject_id", timepoint = "week",
+                        trajectory = "cluster", treatment_ref = "ctrl",
+                        family = "gaussian", outcome = "volume",
+                        transform = "log")
+results_table(g)
 }
 }

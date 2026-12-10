@@ -80,7 +80,7 @@ controls_row <- function(...) {
 
 TIPS <- list(
   sig_rule = "Holm adjusts P values within each model and trajectory; Unadjusted uses raw P values.",
-  omnibus = "The package joint Wald test uses the change over time alone (df 1 or 3); the comparison version also includes the week 0 difference (df 2 or 4).",
+  omnibus = "The package joint test (Wald chi-square for counts, Satterthwaite F for continuous outcomes) uses the change over time alone; the comparison version also includes the week 0 difference (one more df per arm).",
   sensitivity = "Refits every model without the patient random intercept, to check whether conclusions depend on it.",
   structure = "Choose nested when many units (such as clones) are tracked within each subject, or one series per subject when each subject has a single measurement series.",
   ref_week = "The difference-in-differences model measures change from this timepoint, so its effects read week t versus this week.",
@@ -140,6 +140,12 @@ about_panel <- function() {
       "unit, with every random effect set to 0, and carry pointwise 95% confidence",
       "intervals. They are not averages over units, which would be higher because the",
       "logit scale is non-linear."),
+    shiny::h5("Continuous outcomes"),
+    shiny::p("Choosing 'Continuous measurement (Gaussian)' as the outcome type (or the",
+      "synthetic continuous example) fits the same two models as linear mixed models:",
+      GAUSSIAN_METHODS_TEXT, "Optional uncorrelated random slopes for unit and subject",
+      "and a subject-level random treatment-by-time term can be added in the sidebar.",
+      "The Summary figure and the percentage guard apply to counts only and are hidden."),
     shiny::h5("Limitations"),
     shiny::p("Treatment is assigned per subject and there are few subjects per arm (3 to 7",
       "in the example). The subject variance is often estimated at or near 0 in such",

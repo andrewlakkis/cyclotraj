@@ -4,7 +4,17 @@
 \alias{analyze_trajectory}
 \title{Analyze a single trajectory with both GLMM parameterizations}
 \usage{
-analyze_trajectory(data, drop_patient = FALSE, label = NULL)
+analyze_trajectory(
+  data,
+  drop_patient = FALSE,
+  label = NULL,
+  family = NULL,
+  re_unit = c("intercept", "slope"),
+  re_subject = c("intercept", "slope"),
+  random_trt_time = FALSE,
+  random = NULL,
+  re_did = NULL
+)
 }
 \arguments{
 \item{data}{A single-trajectory \code{cyclotraj_data} frame.}
@@ -12,10 +22,23 @@ analyze_trajectory(data, drop_patient = FALSE, label = NULL)
 \item{drop_patient}{Passed to the fitters; drop the patient random intercept.}
 
 \item{label}{Optional label stored with the result (e.g. the trajectory name).}
+
+\item{family, re_unit, re_subject, random_trt_time, random}{Passed to
+\code{\link{fit_continuous}} and \code{\link{fit_did}} (the same settings
+for both models unless \code{re_did} overrides them for the
+difference-in-differences fit). The defaults reproduce the original
+binomial pipeline.}
+
+\item{re_did}{Optional named list overriding any of \code{re_unit},
+\code{re_subject}, \code{random_trt_time} and \code{random} for the
+difference-in-differences model only, e.g.
+\code{list(re_subject = "intercept")} to keep a subject-level time slope
+in the continuous-time model but not in the difference-in-differences
+model. \code{NULL} (the default) uses the same settings for both.}
 }
 \value{
 A list of class \code{cyclotraj_traj} with elements \code{label},
-  \code{continuous}, \code{did} (the two \code{glmerMod} fits),
+  \code{continuous}, \code{did} (the two fits),
   \code{joint_wald}, \code{slopes}, \code{did_contrasts}, \code{emmeans},
   and \code{diagnostics}.
 }

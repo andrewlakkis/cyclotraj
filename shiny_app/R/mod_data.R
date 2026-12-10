@@ -3,19 +3,31 @@
 # patient random-effect switch, the Fit button. Definitions only.
 #
 # Returns a list of reactives: prepared, data_key, ref, source, drop_patient,
-# design, no_clone, fit_click.
+# design, no_clone, family, re_opts, fit_click.
 # =============================================================================
 
 FIELD_LABELS <- c(clone = "Unit (e.g. clone)", patient = "Subject (e.g. patient)",
                   treatment = "Group (e.g. treatment arm)", timepoint = "Timepoint",
                   count = "Count", total = "Total (denominator)",
-                  trajectory = "Trajectory (optional)")
+                  trajectory = "Trajectory (optional)",
+                  outcome = "Outcome (continuous)",
+                  time_exact = "Exact time (optional, continuous model)")
 REQUIRED_FIELDS <- c("clone", "patient", "treatment", "timepoint", "count", "total")
+# Fields that only one family uses.
+BINOMIAL_ONLY_FIELDS <- c("count", "total")
+GAUSSIAN_ONLY_FIELDS <- c("outcome", "time_exact")
+
+# Required fields for a family (REQUIRED_FIELDS is the binomial set).
+required_fields <- function(family = "binomial")
+  if (identical(family, "gaussian")) REQUIRED_FIELDS_GAUSSIAN else REQUIRED_FIELDS
 
 mod_data_ui <- function(id) {
   ns <- shiny::NS(id)
   is_subject_js <- sprintf("input['%s'] == 'subject_demo' || input['%s'] == 'subject'",
                            ns("source"), ns("structure"))
+  gauss_js <- sprintf(paste0("input['%s'] == 'continuous_example' || ",
+                             "(input['%s'] == 'upload' && input['%s'] == 'gaussian')"),
+                      ns("source"), ns("source"), ns("outcome_type"))
   shiny::tagList(
     shiny::radioButtons(ns("source"), NULL, DATA_SOURCES),
     shiny::conditionalPanel(sprintf("input['%s'] == 'subject_demo'", ns("source")),
@@ -26,8 +38,17 @@ mod_data_ui <- function(id) {
     shiny::conditionalPanel(sprintf("input['%s'] != 'subject_demo'", ns("source")),
       shiny::radioButtons(ns("structure"), label_tip("Data structure", TIPS$structure), STRUCTURE_CHOICES,
                           selected = "nested")),
+    shiny::conditionalPanel(sprintf("input['%s'] == 'continuous_example'", ns("source")),
+      shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
+        fontawesome::fa("flask"), " Synthetic data (not real subjects): 144 units in 16",
+        "subjects, every subject carrying all three arms, a continuous outcome measured",
+        "weekly over weeks 0 to 4, two clusters, modelled on the log scale by default.",
+        "If models were already fitted in this session it fits on selection;",
+        "otherwise press Fit models.")),
     shiny::uiOutput(ns("one_to_one")),
     shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
+      shiny::radioButtons(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
+                          selected = "binomial"),
       shiny::fileInput(ns("file"), "Long-format data file",
         accept = c(".csv", ".tsv", ".txt", ".xlsx", ".xls")),
       shiny::helpText(class = "text-muted small",
@@ -41,6 +62,13 @@ mod_data_ui <- function(id) {
             "above; the unit field is then not needed."),
           shiny::uiOutput(ns("colmap_ui")),
           shiny::uiOutput(ns("colmap_msg"))))),
+    shiny::conditionalPanel(gauss_js,
+      shiny::div(class = "d-flex gap-2 align-items-end",
+        shiny::selectInput(ns("transform"), "Transform", TRANSFORM_CHOICES,
+                           selected = "log", width = "60%"),
+        shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
+          shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
+                              width = "100%")))),
     shiny::uiOutput(ns("guard")),
     shiny::uiOutput(ns("ref_ui")),
     shiny::uiOutput(ns("ref_week_ui")),
@@ -58,6 +86,16 @@ mod_data_ui <- function(id) {
       shiny::div(class = "small text-muted mb-2",
         "With one series per subject the subject is the only grouping level, so a",
         "single random intercept is fitted. ", shiny::tags$b(SUBJECT_RE_LABEL), ".")),
+    shiny::conditionalPanel(gauss_js,
+      shiny::tags$fieldset(class = "mb-2",
+        shiny::tags$legend(class = "form-label fs-6 mb-1", "Random effects (uncorrelated)"),
+        shiny::checkboxInput(ns("re_subject_slope"), "Subject random slope", FALSE),
+        shiny::checkboxInput(ns("re_unit_slope"), "Unit random slope", FALSE),
+        shiny::checkboxInput(ns("re_trt_time"),
+                             "Subject-level random treatment by time", FALSE),
+        shiny::div(class = "small text-muted",
+          "The treatment-by-time term needs units nested in subjects and the subject",
+          "random effect kept."))),
     shiny::conditionalPanel(sprintf("input['%s'] != 'example'", ns("source")),
       bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play")),
       shiny::uiOutput(ns("fit_hint")))
@@ -75,8 +113,31 @@ mod_data_server <- function(id) {
       else if (identical(input$structure, "subject")) "subject" else "nested"
     })
 
+    family <- shiny::reactive({
+      if (identical(source(), "continuous_example")) "gaussian"
+      else if (identical(source(), "upload") && identical(input$outcome_type, "gaussian")) "gaussian"
+      else "binomial"
+    })
+    # The bundled continuous example is documented on the log scale; do not let
+    # it inherit a transform/offset chosen for an earlier upload.
+    shiny::observeEvent(input$source, {
+      if (identical(input$source, "continuous_example")) {
+        shiny::updateSelectInput(session, "transform", selected = "log")
+        shiny::updateNumericInput(session, "offset", value = 1)
+      }
+    }, ignoreInit = TRUE)
+    transform <- shiny::reactive(if (identical(input$transform, "none")) "none" else "log")
+    offset <- shiny::reactive({
+      o <- suppressWarnings(as.numeric(input$offset))
+      if (length(o) != 1 || is.na(o) || o < 0) 1 else o
+    })
+    re_opts <- shiny::reactive(list(subject_slope = isTRUE(input$re_subject_slope),
+                                    unit_slope = isTRUE(input$re_unit_slope),
+                                    trt_time = isTRUE(input$re_trt_time)))
+
     raw <- shiny::reactive({
       if (source() == "example") return(cyclotraj::read_example_data())
+      if (source() == "continuous_example") return(cyclotraj::read_example_data("continuous"))
       if (source() == "subject_demo")
         return(utils::read.csv(SUBJECT_DEMO_PATH, stringsAsFactors = FALSE,
                                check.names = FALSE))
@@ -93,17 +154,27 @@ mod_data_server <- function(id) {
     cols <- shiny::reactive({
       if (source() == "example") return(DEFAULT_COLS)
       if (source() == "subject_demo") return(SUBJECT_DEMO_COLS)
+      if (source() == "continuous_example") {
+        out <- CONTINUOUS_EXAMPLE_COLS
+        if (structure_in() == "subject") out$clone <- "(none)"
+        return(out)
+      }
       g <- guessed()
       pick <- function(f) {
         v <- input[[paste0("c_", f)]]
         if (is.null(v)) {
-          v <- g[[f]]
-          if (f == "trajectory" && is.na(v)) v <- "(none)"
+          v <- g[[f]] %|0|% NA_character_
+          if (f %in% c("trajectory", "time_exact") && is.na(v)) v <- "(none)"
         }
         if (identical(v, "")) NA_character_ else v
       }
-      out <- lapply(stats::setNames(names(FIELD_LABELS), names(FIELD_LABELS)), pick)
+      # Only the fields of the active family, so a hidden selector can never
+      # clash with a visible one.
+      fields <- setdiff(names(FIELD_LABELS),
+        if (family() == "gaussian") BINOMIAL_ONLY_FIELDS else GAUSSIAN_ONLY_FIELDS)
+      out <- lapply(stats::setNames(fields, fields), pick)
       if (identical(out$trajectory, "(none)")) out["trajectory"] <- list(NULL)
+      if (identical(out$time_exact, "(none)")) out["time_exact"] <- list(NULL)
       if (structure_in() == "subject") out$clone <- "(none)"
       out
     })
@@ -116,7 +187,7 @@ mod_data_server <- function(id) {
       if (source() != "upload") return(character(0))
       cc <- cols(); cn <- names(raw())
       probs <- character(0)
-      for (f in REQUIRED_FIELDS) {
+      for (f in required_fields(family())) {
         v <- cc[[f]]
         if (is.null(v) || is.na(v)) {
           probs <- c(probs, sprintf("%s is not mapped%s.", FIELD_LABELS[[f]],
@@ -141,16 +212,21 @@ mod_data_server <- function(id) {
       shiny::validate(shiny::need(length(cn) > 0, "Could not read column names from the file."))
       g <- guessed()
       sel <- function(f, choices) {
-        v <- g[[f]]
-        if (is.na(v)) v <- if (f == "trajectory") "(none)" else ""
+        v <- g[[f]] %|0|% NA_character_
+        if (is.na(v)) v <- if (f %in% c("trajectory", "time_exact")) "(none)" else ""
         shiny::selectInput(ns(paste0("c_", f)), FIELD_LABELS[[f]], choices, selected = v)
       }
       base <- c("(not mapped)" = "", stats::setNames(cn, cn))
+      is_g <- sprintf("input['%s'] == 'gaussian'", ns("outcome_type"))
       shiny::tagList(
         shiny::conditionalPanel(sprintf("input['%s'] != 'subject'", ns("structure")),
           sel("clone", c(base, "(none: one series per subject)" = "(none)"))),
         sel("patient", base), sel("treatment", base), sel("timepoint", base),
-        sel("count", base), sel("total", base),
+        shiny::conditionalPanel(sprintf("!(%s)", is_g),
+          sel("count", base), sel("total", base)),
+        shiny::conditionalPanel(is_g,
+          sel("outcome", base),
+          sel("time_exact", c("(none)" = "(none)", stats::setNames(cn, cn)))),
         sel("trajectory", c("(none)" = "(none)", stats::setNames(cn, cn))))
     })
     shiny::outputOptions(output, "colmap_ui", suspendWhenHidden = FALSE)
@@ -268,7 +344,8 @@ mod_data_server <- function(id) {
       out <- tryCatch(
         prepare_for_app(df, cc, structure = structure(), treatment_ref = r,
                         trajectory_exclude = if (length(excl)) excl else character(0),
-                        ref_week = ref_week(), trajectories = traj_keep()),
+                        ref_week = ref_week(), trajectories = traj_keep(),
+                        family = family(), transform = transform(), offset = offset()),
         error = function(e) shiny::validate(shiny::need(FALSE,
           paste("Data problem:", conditionMessage(e)))))
       shiny::validate(shiny::need(nrow(out) > 0,
@@ -280,11 +357,20 @@ mod_data_server <- function(id) {
     # so a single (subject) intercept is kept.
     drop_patient <- shiny::reactive(drop_patient_in() || no_clone())
 
-    data_key <- shiny::reactive(make_data_key(prepared(), drop_patient(),
-      extra = if (structure() == "subject") "subject" else NULL))
+    # `extra` is NULL for binomial nested data, so the precomputed example key
+    # still matches; the Gaussian family and its settings are added only for
+    # Gaussian data.
+    data_key <- shiny::reactive({
+      ex <- if (structure() == "subject") "subject" else NULL
+      if (family() == "gaussian")
+        ex <- list(ex, "gaussian", transform(), offset(), re_opts_clean(re_opts()))
+      make_data_key(prepared(), drop_patient(), extra = ex)
+    })
 
     # ---- validation: percentage guard + design checks ---------------------------
-    guard <- shiny::reactive(percentage_guard(col_values("count"), col_values("total")))
+    # The percentage guard concerns counts, so it is off for a continuous outcome.
+    guard <- shiny::reactive(if (family() == "gaussian") NULL else
+      percentage_guard(col_values("count"), col_values("total")))
     one_to_one <- shiny::reactive({
       if (structure() == "subject") return(FALSE)
       p <- tryCatch(prepared(), error = function(e) NULL)
@@ -335,11 +421,15 @@ mod_data_server <- function(id) {
       source = source(),
       data_file = switch(source(), example = "example_trajectories.csv (synthetic, bundled with cyclotraj)",
                          subject_demo = "example_subject_level.csv (synthetic, bundled with the app)",
+                         continuous_example = "example_continuous.csv (synthetic, bundled with cyclotraj)",
                          upload = input$file$name %|0|% "uploaded file"),
       cols = cols(), structure = structure(), treatment_ref = ref(),
       ref_week = ref_week(), trajectory_exclude = traj_exclude(),
       trajectories = traj_keep(), drop_patient = drop_patient(),
-      guard = guard()))
+      guard = guard(), family = family(),
+      transform = if (family() == "gaussian") transform() else NULL,
+      offset = if (family() == "gaussian") offset() else NULL,
+      re_opts = if (family() == "gaussian") re_opts_clean(re_opts()) else NULL))
 
     # ---- onboarding: open the mapping after an upload; validation summary ----
     has_file <- shiny::reactive(!is.null(input$file))
@@ -374,6 +464,7 @@ mod_data_server <- function(id) {
          structure_input = structure_in,
          drop_patient = drop_patient, design = design, no_clone = no_clone,
          structure = structure, ref_week = ref_week, settings = settings,
+         family = family, re_opts = re_opts,
          fit_click = shiny::reactive(input$fit))
   })
 }
@@ -409,8 +500,17 @@ mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE)) {
       # One series per subject: clone_id only repeats patient_id, so hide it.
       if (identical(data$structure(), "subject")) d$clone_id <- NULL
       d$treatment <- arm_label(as.character(d$treatment), ref)
-      d$perc <- round(d$perc, 3)
-      cols <- list(perc = reactable::colDef(name = "Frequency (%)"))
+      cols <- list()
+      if ("perc" %in% names(d)) {
+        d$perc <- round(d$perc, 3)
+        cols$perc <- reactable::colDef(name = "Frequency (%)")
+      }
+      if ("y" %in% names(d)) {
+        d$y <- round(d$y, 4)
+        cols$y_raw <- reactable::colDef(name = outcome_info(data$prepared())$name)
+        cols$y <- reactable::colDef(name = paste("Model scale:",
+                                                 model_scale_label(data$prepared())))
+      }
       # Long unit IDs (e.g. TCR nucleotide sequences) are cut to one line; the
       # full ID is in the tooltip.
       if ("clone_id" %in% names(d))

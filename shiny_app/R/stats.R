@@ -24,36 +24,25 @@
              stringsAsFactors = FALSE)
 }
 
-# One row per interaction term of both models of one trajectory.
+# One row per interaction term of both models of one trajectory, from
+# cyclotraj::coef_table(). The column names log_or / or / lo / hi are kept for
+# every family: they carry the estimate on the model scale and the effect on
+# the active scale (odds ratio, ratio of geometric means, or difference; see
+# cyclotraj::effect_scale()). Binomial: Wald z; Gaussian: Satterthwaite t.
 effects_vs_ref <- function(tr, ref = NULL) {
   if (is.null(tr)) return(.empty_effects())
   one <- function(model, kind) {
-    beta <- lme4::fixef(model)
-    V <- as.matrix(stats::vcov(model))
     lev <- levels(model@frame$treatment)
     if (is.null(ref)) ref <- lev[1]
-    arms <- setdiff(lev, ref)
-    cf <- names(beta)
-    keep <- grepl(":", cf, fixed = TRUE)
-    if (!any(keep)) return(.empty_effects())
-    cf <- cf[keep]
-    arm <- .coef_arm(cf, arms)
-    ok <- !is.na(arm)
-    cf <- cf[ok]; arm <- arm[ok]
-    if (!length(cf)) return(.empty_effects())
-    est <- unname(beta[cf])
-    se <- sqrt(pmax(0, diag(V)[cf]))
-    time <- if (kind == "slope") rep(NA_real_, length(cf)) else {
-      tp <- vapply(strsplit(cf, ":", fixed = TRUE), function(p)
-        p[!startsWith(p, "treatment")][1], character(1))
-      suppressWarnings(as.numeric(sub("^timepoint_cat", "", tp)))
-    }
-    p <- 2 * stats::pnorm(-abs(est / se))
-    data.frame(trajectory = tr$label %|0|% "all", model = kind, arm = arm,
-               time = time, log_or = est, se = unname(se), or = exp(est),
-               lo = exp(est - stats::qnorm(0.975) * se),
-               hi = exp(est + stats::qnorm(0.975) * se),
-               p_raw = p, p_holm = stats::p.adjust(p, method = "holm"),
+    ct <- cyclotraj::coef_table(model)
+    ct <- ct[ct$arm %in% setdiff(lev, ref), , drop = FALSE]
+    if (!nrow(ct)) return(.empty_effects())
+    time <- if (kind == "slope") rep(NA_real_, nrow(ct)) else
+      suppressWarnings(as.numeric(ct$time))
+    data.frame(trajectory = tr$label %|0|% "all", model = kind, arm = ct$arm,
+               time = time, log_or = ct$estimate, se = ct$se, or = ct$effect,
+               lo = ct$effect_lower, hi = ct$effect_upper,
+               p_raw = ct$p_value, p_holm = stats::p.adjust(ct$p_value, method = "holm"),
                stringsAsFactors = FALSE)
   }
   out <- rbind(one(tr$continuous, "slope"), one(tr$did, "did"))
@@ -99,7 +88,9 @@ agreement_tags <- function(eff, rule = c("holm", "raw")) {
     tag <- if (s_sig && d_sig) "both" else if (s_sig) "slope only" else
       if (d_sig) "DiD only" else NA_character_
     s_or <- if (nrow(s)) s$or[1] else NA_real_
-    dir <- if (s_sig) { if (s_or < 1) "down" else "up" }
+    # effect below the null value of its scale (1 for ratios, 0 for
+    # differences) is the estimate below 0 on the model scale
+    dir <- if (s_sig) { if (s$log_or[1] < 0) "down" else "up" }
       else if (d_sig) { if (sum(d$log_or[d$sig]) < 0) "down" else "up" }
       else NA_character_
     data.frame(trajectory = tv, arm = a, s_sig = s_sig, d_sig = d_sig, tag = tag,
@@ -116,6 +107,9 @@ wald_with_baseline <- function(model) {
                   error = function(e) NULL)
   if (is.null(out)) {
     arms <- levels(model@frame$treatment)[-1]
+    if (inherits(model, "lmerMod"))
+      return(data.frame(treatment = arms, df = NA_integer_, den_df = NA_real_,
+                        F = NA_real_, p_value = NA_real_, stringsAsFactors = FALSE))
     return(data.frame(treatment = arms, df = NA_integer_, chisq = NA_real_,
                       p_value = NA_real_, stringsAsFactors = FALSE))
   }
@@ -134,18 +128,21 @@ omnibus_table <- function(res) {
   if (is.null(res) || !length(res$trajectories)) return(empty)
   rt <- cyclotraj::results_table(res)
   if (is.null(rt) || !nrow(rt)) return(empty)
-  names(rt)[names(rt) == "df"] <- "df_int"
-  names(rt)[names(rt) == "chisq"] <- "chisq_int"
-  names(rt)[names(rt) == "p_value"] <- "p_int"
+  # Gaussian fits carry F and Satterthwaite den_df in place of chisq.
+  ren <- function(d, sfx) {
+    for (n in c("df", "chisq", "F", "den_df"))
+      names(d)[names(d) == n] <- paste0(n, "_", sfx)
+    names(d)[names(d) == "p_value"] <- paste0("p_", sfx)
+    d
+  }
+  rt <- ren(rt, "int")
   base <- do.call(rbind, lapply(names(res$trajectories), function(tv) {
     tr <- res$trajectories[[tv]]
     rbind(cbind(trajectory = tv, model = "continuous",
                 wald_with_baseline(tr$continuous)),
           cbind(trajectory = tv, model = "did", wald_with_baseline(tr$did)))
   }))
-  names(base)[names(base) == "df"] <- "df_pkg"
-  names(base)[names(base) == "chisq"] <- "chisq_pkg"
-  names(base)[names(base) == "p_value"] <- "p_pkg"
+  base <- ren(base, "pkg")
   out <- merge(rt, base, by = c("trajectory", "model", "treatment"),
                all.x = TRUE, sort = FALSE)
   out$trajectory <- as.character(out$trajectory)
@@ -193,15 +190,21 @@ slopes_vs_ref <- function(tr, ref = NULL) {
   a2 <- ifelse(swap, b, a); b2 <- ifelse(swap, a, b)
   est[swap] <- -est[swap]
   vs_ref <- b2 == ref
+  sc <- cyclotraj::effect_scale(tr$continuous)
+  ef <- if (identical(sc, "difference")) identity else exp
+  # Wald z (binomial) or Satterthwaite t (Gaussian) intervals
+  q <- if (is.null(s$df) || all(is.infinite(s$df))) stats::qnorm(0.975) else
+    stats::qt(0.975, s$df)
+  stat <- if (!is.null(s$z.ratio)) s$z.ratio else s$t.ratio
   out <- data.frame(
     arm = a2, versus = b2,
     pair = paste(arm_label(a2), "minus", arm_label(b2)),
     group = ifelse(vs_ref, "vs reference", "other pairs"),
     vs_reference = vs_ref,
     estimate = est, se = s$SE,
-    or = exp(est), lo = exp(est - stats::qnorm(0.975) * s$SE),
-    hi = exp(est + stats::qnorm(0.975) * s$SE),
-    z = ifelse(swap, -1, 1) * s$z.ratio,
+    or = ef(est), lo = ef(est - q * s$SE),
+    hi = ef(est + q * s$SE),
+    z = ifelse(swap, -1, 1) * stat,
     p_tukey = s$p.value, stringsAsFactors = FALSE)
   out <- out[order(!out$vs_reference, match(out$arm, lev)), ]
   rownames(out) <- NULL
@@ -229,7 +232,8 @@ enrich_analysis <- function(res) {
 
 # ---- one-row-per-trajectory summary ------------------------------------------
 # Columns: trajectory, pattern, clones_total, clones_ref, then per non-reference
-# arm <arm> (prefix): effect__<arm> (slope OR per week [95% CI]), p__<arm>
+# arm <arm> (prefix): effect__<arm> (slope effect per week on the active scale,
+# e.g. OR per week [95% CI]), p__<arm>
 # (slope P under the rule), tag__<arm> (agreement tag), omni_pkg__<arm> and
 # omni_int__<arm> (continuous / DiD omnibus P, with week 0 and package interaction-only).
 # Numeric companions (or__, lo__, hi__, pnum__) are kept for exports.
@@ -268,6 +272,7 @@ summary_table <- function(res, rule = "holm") {
   attr(out, "arms") <- arms
   attr(out, "ref") <- ref
   attr(out, "rule") <- rule
+  attr(out, "scale") <- res_scale(res)
   attr(out, "unit") <- if (identical(analysis_structure(res), "subject")) "Series" else "Clones"
   out
 }

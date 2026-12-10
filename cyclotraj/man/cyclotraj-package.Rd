@@ -22,6 +22,14 @@ time, read together:
         from the reference arm's.
 }
 
+Continuous outcomes are handled by setting \code{family = "gaussian"} in
+\code{\link{prepare_clone_data}}: the same two models are then fitted as
+linear mixed models (REML, via 'lmerTest'), with joint F tests and contrasts
+using Satterthwaite degrees of freedom, an optional log transform whose
+effects read as ratios of geometric means (see \code{\link{effect_scale}}),
+and optional uncorrelated random slopes and subject-level random
+treatment-by-time terms.
+
 The core workflow is: \code{\link{prepare_clone_data}} ->
 \code{\link{run_clone_analysis}} -> (\code{\link{results_table}},
 \code{\link{plot_trajectory}}). See the package vignette for a worked example.

@@ -21,7 +21,8 @@ mod_overview_ui <- function(id) {
       shiny::uiOutput(ns("validation")),
       bslib::layout_columns(
         fill = FALSE, gap = "0.6rem",
-        vb("Patients", shiny::textOutput(ns("vb_patients")), "users"),
+        vb(shiny::textOutput(ns("vb_patients_title"), inline = TRUE),
+           shiny::textOutput(ns("vb_patients")), "users"),
         vb(shiny::textOutput(ns("vb_clones_title"), inline = TRUE),
            shiny::textOutput(ns("vb_clones")), "dna"),
         vb("Trajectories", shiny::textOutput(ns("vb_traj")), "chart-line"),
@@ -38,7 +39,8 @@ mod_overview_ui <- function(id) {
             shiny::radioButtons(ns("hm_test"), label_tip("Omnibus test", TIPS$omnibus),
                                 OMNIBUS_CHOICES, selected = "int", width = "100%"),
             shiny::div(class = "small text-muted mb-1",
-                       fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", JOINT_WALD_NOTE),
+                       fontawesome::fa("triangle-exclamation", a11y = "deco"), " ",
+                       shiny::textOutput(ns("joint_note"), inline = TRUE)),
             fixed_plot(ns("heatmap"), heatmap_plot_height(6),
                        click = shiny::clickOpts(ns("hm_click"))),
             shiny::div(class = "d-flex flex-wrap gap-2 align-items-center",
@@ -81,9 +83,22 @@ mod_overview_server <- function(id, data, fit, rule, dark = shiny::reactive(FALS
 
     output$failed <- shiny::renderUI(failed_notice(fit$analysis()))
 
+    gauss_data <- shiny::reactive(!is.null(data$family) && identical(data$family(), "gaussian"))
+    output$vb_patients_title <- shiny::renderText(if (gauss_data()) "Subjects" else "Patients")
     output$vb_patients <- shiny::renderText(nlevels(data$prepared()$patient_id))
     output$vb_clones_title <- shiny::renderText(
-      if (isTRUE(data$no_clone())) "Series" else "Clones")
+      if (isTRUE(data$no_clone())) "Series" else if (gauss_data()) "Units" else "Clones")
+    fam <- shiny::reactive(res_family(fit$analysis()))
+    output$joint_note <- shiny::renderText(joint_note(fam()))
+    # Omnibus-test wording follows the family of the fitted analysis.
+    shiny::observeEvent(fam(), {
+      ch <- OMNIBUS_CHOICES
+      if (identical(fam(), "gaussian")) names(ch) <- c(
+        "Package joint F test (Satterthwaite; change over time only)",
+        "Including the week-0 difference (level and shape)")
+      shiny::updateRadioButtons(session, "hm_test", choices = ch,
+                                selected = input$hm_test %|0|% "int")
+    }, ignoreInit = TRUE)
     output$vb_clones <- shiny::renderText(
       format(nlevels(data$prepared()$clone_id), big.mark = ","))
     output$vb_traj <- shiny::renderText(length(trajectory_levels(data$prepared())))
@@ -140,12 +155,14 @@ mod_overview_server <- function(id, data, fit, rule, dark = shiny::reactive(FALS
       }
       shiny::tagList(
         shiny::p(shiny::HTML(sprintf(
-          "Each tile is an omnibus Wald test of whether an arm changes a trajectory relative to the <b>reference arm</b> (%s). Darker tiles carry stronger evidence (smaller P), not larger effects; the arrow gives the direction of the slope odds ratio.",
-          arm_label(ref)))),
+          "Each tile is an omnibus %s test of whether an arm changes a trajectory relative to the <b>reference arm</b> (%s). Darker tiles carry stronger evidence (smaller P), not larger effects; the arrow gives the direction of the slope %s.",
+          if (is_gaussian(res)) "F" else "Wald", arm_label(ref),
+          if (is_gaussian(res)) "effect" else "odds ratio"))),
         summary_p,
         shiny::p(class = "small text-muted", sprintf("Model: %s. Reference week %s.",
           analysis_re_label(res), levels(res$data$timepoint_cat)[1])),
-        shiny::p("Switch the model toggle to compare the continuous-time (overall rate) and difference-in-differences (week-specific) views, and the test toggle to compare the package joint Wald test with the version that also includes the reference-week difference. Click a tile to open that trajectory in Explore, with the fitted curves and effect sizes behind it."))
+        shiny::p(sprintf("Switch the model toggle to compare the continuous-time (overall rate) and difference-in-differences (week-specific) views, and the test toggle to compare the package %s with the version that also includes the reference-week difference. Click a tile to open that trajectory in Explore, with the fitted curves and effect sizes behind it.",
+                         omni_test_name(res_family(res)))))
     })
 
     list(jump = jump)

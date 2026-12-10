@@ -7,17 +7,19 @@
 joint_wald(model, include_baseline = FALSE)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_continuous}} or
-\code{\link{fit_did}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_continuous}} or \code{\link{fit_did}}.}
 
 \item{include_baseline}{Logical. If \code{FALSE} (the default), test the
 treatment-by-time interaction terms only. If \code{TRUE}, also include the
 treatment main effect (the difference at the reference timepoint).}
 }
 \value{
-A data frame with one row per non-reference treatment: \code{treatment},
-  \code{df}, \code{chisq}, \code{p_value}. P-values are per treatment and are
-  not adjusted for the number of treatments compared.
+A data frame with one row per non-reference treatment. Binomial:
+  \code{treatment}, \code{df}, \code{chisq}, \code{p_value}. Gaussian:
+  \code{treatment}, \code{df} (numerator df), \code{den_df}
+  (Satterthwaite denominator df), \code{F}, \code{p_value}. P-values are per
+  treatment and are not adjusted for the number of treatments compared.
 }
 \description{
 For each non-reference treatment, jointly tests all of its treatment-by-time
@@ -41,4 +43,8 @@ differs in level and/or shape. The main effect is the group difference at
 the reference timepoint at zero. For pairwise tests of the change over time
 use \code{\link{slope_contrasts}} (continuous model) or
 \code{\link{did_contrasts}} (categorical model).
+
+For Gaussian fits the same hypothesis is tested with a joint F test using
+Satterthwaite denominator degrees of freedom
+(\code{lmerTest::contest(..., joint = TRUE, ddf = "Satterthwaite")}).
 }

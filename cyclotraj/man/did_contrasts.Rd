@@ -7,7 +7,8 @@
 did_contrasts(model, alpha = NULL)
 }
 \arguments{
-\item{model}{A \code{glmerMod} from \code{\link{fit_did}}.}
+\item{model}{A \code{glmerMod} or \code{lmerModLmerTest} from
+\code{\link{fit_did}}.}
 
 \item{alpha}{Optional significance threshold applied to the adjusted
 p-values; if not \code{NULL}, only rows with \code{p.value < alpha} are
@@ -16,8 +17,12 @@ returned.}
 \value{
 A tidy data frame of difference-in-differences estimates with columns
   \code{treatments} (the pair of arms), \code{timepoints} (the pair of
-  timepoints) and the estimate on the log odds ratio scale, so
-  \code{exp(estimate)} is a ratio of odds ratios.
+  timepoints) and the estimate. For binomial fits the estimate is on the
+  log odds ratio scale, so \code{exp(estimate)} is a ratio of odds ratios.
+  For Gaussian fits it is a difference of changes on the modeling scale
+  (the log scale under \code{transform = "log"}, with the \code{ratio}
+  columns appended; the outcome scale under \code{transform = "none"}).
+  See the Direction section for which arm is the numerator.
 }
 \description{
 Computes the contrast-of-contrasts: for each pair of treatments and each pair
@@ -26,3 +31,25 @@ the two treatments. Tukey-adjusted within each pair of timepoints, i.e. the
 adjustment covers the treatment comparisons made at a given pair of
 timepoints, not the full set of timepoint pairs.
 }
+\details{
+For Gaussian fits, degrees of freedom are Satterthwaite's and, under
+\code{transform = "log"}, \code{ratio}, \code{ratio.LCL} and
+\code{ratio.UCL} (ratios of geometric-mean fold changes, unadjusted
+intervals) are appended, as in \code{\link{slope_contrasts}}.
+}
+\section{Direction}{
+
+For Gaussian fits the timepoint contrast is later minus earlier (e.g.
+\code{timepoints = "timepoint_cat2 - timepoint_cat0"}), so a row with
+\code{treatments = "A - B"} estimates (A's change) minus (B's change), and
+\code{ratio} is A's geometric-mean fold change divided by B's. This is the
+same direction as \code{\link{slope_contrasts}}, where \code{"A - B"} is
+A's slope minus B's. \code{\link{coef_table}} reports each arm versus the
+reference (arm over reference), so where the reference is listed first in
+\code{treatments} its ratios are the reciprocals of these.
+For binomial fits the original orientation is kept: the timepoint contrast
+is earlier minus later (\code{"timepoint_cat0 - timepoint_cat3"}), so
+\code{"A - B"} estimates (B's change from the earlier to the later
+timepoint) minus (A's change), on the log odds ratio scale.
+}
+

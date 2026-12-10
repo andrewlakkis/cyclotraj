@@ -85,8 +85,7 @@ ui <- page_navbar(
     mod_export_button("export"),
     hr(),
     div(class = "text-muted small",
-        "Two binomial GLMMs are fit per trajectory: a continuous-time (slope)",
-        "model and a difference-in-differences (timepoint) model.",
+        textOutput("model_blurb", inline = TRUE),
         textOutput("re_struct", inline = TRUE))),
 
   # Tab order: Overview, Summary figure, Explore, Across, Summary, Data, Export, About.
@@ -140,7 +139,21 @@ server <- function(input, output, session) {
   mod_figure3_server("figure3", fit, rule, dark)
   mod_summary_server("summary", fit, rule, data$settings, dark)
   export <- mod_export_server("export", fit, rule, data$settings)
-  output$re_struct <- renderText(paste0(" ", re_label(data$structure(), data$drop_patient()), "."))
+  output$re_struct <- renderText(paste0(" ", data_re_label(data), "."))
+  output$model_blurb <- renderText(if (identical(data$family(), "gaussian"))
+    paste("Two Gaussian linear mixed models (REML) are fit per trajectory: a",
+          "continuous-time (slope) model and a difference-in-differences (timepoint) model.")
+    else paste("Two binomial GLMMs are fit per trajectory: a continuous-time (slope)",
+               "model and a difference-in-differences (timepoint) model."))
+
+  # The Summary figure is specific to binomial fits (ratios of odds ratios):
+  # hide its tab while a Gaussian analysis is shown.
+  observe({
+    a <- tryCatch(analysis(), error = function(e) NULL)
+    if (is.null(a)) return()
+    if (is_gaussian(a)) nav_hide("main_nav", "figure3", session = session)
+    else nav_show("main_nav", "figure3", session = session)
+  })
 
   # Heatmap tile click: open Explore on that trajectory.
   observeEvent(overview$jump(), nav_select("main_nav", "explore", session = session))

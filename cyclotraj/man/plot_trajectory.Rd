@@ -29,5 +29,7 @@ A \code{ggplot} object.
 Draws individual clones (grey spaghetti) and the population-level GLMM fit
 with a 95% confidence band, faceted by treatment. Works for either model; the
 continuous fit is drawn as a smooth line, the difference-in-differences fit as
-points connected across the discrete timepoints.
+points connected across the discrete timepoints. For Gaussian fits the
+spaghetti and the fit are drawn on the modeling scale (\code{y}, i.e.
+\code{log(outcome + offset)} under a log transform).
 }

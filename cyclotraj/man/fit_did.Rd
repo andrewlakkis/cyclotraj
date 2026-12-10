@@ -4,7 +4,17 @@
 \alias{fit_did}
 \title{Fit the difference-in-differences (categorical-time) binomial GLMM}
 \usage{
-fit_did(data, drop_patient = FALSE, optimizer = "bobyqa", maxfun = 2e+05)
+fit_did(
+  data,
+  drop_patient = FALSE,
+  optimizer = "bobyqa",
+  maxfun = 2e+05,
+  family = NULL,
+  re_unit = c("intercept", "slope"),
+  re_subject = c("intercept", "slope"),
+  random_trt_time = FALSE,
+  random = NULL
+)
 }
 \arguments{
 \item{data}{A \code{cyclotraj_data} frame (see \code{\link{prepare_clone_data}}),
@@ -13,10 +23,29 @@ typically already subset to a single trajectory.}
 \item{drop_patient}{If \code{TRUE}, omit the patient random intercept (useful
 when it is singular, e.g. very few patients per arm).}
 
-\item{optimizer, maxfun}{Passed to \code{lme4::glmerControl}.}
+\item{optimizer, maxfun}{Passed to \code{lme4::glmerControl} (binomial) or
+\code{lme4::lmerControl} (Gaussian).}
+
+\item{family}{\code{NULL} (the default) uses the family stored on
+\code{data} by \code{\link{prepare_clone_data}}, else \code{"binomial"}.}
+
+\item{re_unit, re_subject}{\code{"intercept"} or \code{"slope"} (adds an
+uncorrelated random slope on \code{timepoint_num}) for the unit
+(\code{clone_id}) and subject (\code{patient_id}) levels.}
+
+\item{random_trt_time}{Logical; add the subject-level random
+treatment-by-time terms described below. Cannot be combined with
+\code{drop_patient = TRUE}.}
+
+\item{random}{Optional character string of random-effect terms (e.g.
+\code{"(1 | clone_id) + (1 | patient_id) + (1 | exp_group:treatment)"})
+that replaces everything above. Every variable it names must be a column
+of \code{data} (use \code{keep} in \code{prepare_clone_data} to carry
+extra columns).}
 }
 \value{
-A \code{glmerMod} object.
+A \code{glmerMod} (binomial) or \code{lmerModLmerTest} (Gaussian)
+  object with the same attributes as \code{\link{fit_continuous}}.
 }
 \description{
 Treats time as a factor with the baseline timepoint as reference, so the
@@ -25,10 +54,30 @@ how much a treatment's change from baseline to each timepoint exceeds the
 reference arm's change over the same interval. Makes no linearity assumption.
 }
 \details{
-Model (logit link):
+Model (binomial family, logit link):
 \code{cbind(count, total - count) ~ treatment * timepoint_cat +
-(1 | clone_id) + (1 | patient_id)}.
+(1 | clone_id) + (1 | patient_id)}. For the Gaussian family:
+\code{y ~ treatment * timepoint_cat + <random>} by REML (see
+\code{\link{fit_continuous}}, including its Random effects section).
 }
+\section{Random effects}{
+
+All random-effect terms are uncorrelated, each written as its own bar.
+\code{re_unit = "intercept"} gives \code{(1 | clone_id)}; \code{"slope"}
+adds \code{(0 + timepoint_num | clone_id)}. \code{re_subject} does the same
+for \code{patient_id}. \code{random_trt_time = TRUE} adds a subject-level
+random treatment-by-time effect: one numeric column per non-reference arm
+(\code{.tt_k = (treatment == arm_k) * timepoint_num}) in the continuous
+model, or per non-reference arm and non-baseline week
+(\code{.tt_k_w = (treatment == arm_k) * (timepoint_cat == week_w)}) in the
+difference-in-differences model, each with its own term
+\code{(0 + .tt_k | patient_id)}. The column names are index-based, so arm
+labels never appear in the formula. Slope terms always use
+\code{timepoint_num}, in the difference-in-differences model too. A
+character \code{random} replaces all of the above with the given string.
+The defaults give exactly \code{(1 | clone_id) + (1 | patient_id)}.
+}
+
 \seealso{
 \code{\link{fit_continuous}}
 }

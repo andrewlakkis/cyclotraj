@@ -62,3 +62,6 @@ jobs:
           cp cyclotraj/inst/extdata/example_trajectories.csv "$RUNNER_TEMP/committed.csv"
           Rscript data-raw/make_example_data.R
           Rscript -e 'committed <- read.csv(file.path(Sys.getenv("RUNNER_TEMP"), "committed.csv")); regenerated <- read.csv("cyclotraj/inst/extdata/example_trajectories.csv"); cmp <- all.equal(committed, regenerated); if (!isTRUE(cmp)) stop("data-raw/make_example_data.R no longer reproduces the committed example data: ", paste(cmp, collapse = "; ")); cat("example data reproduced from its generator\n")'
+          cp cyclotraj/inst/extdata/example_continuous.csv "$RUNNER_TEMP/committed_cont.csv"
+          Rscript data-raw/make_example_continuous.R
+          Rscript -e 'committed <- read.csv(file.path(Sys.getenv("RUNNER_TEMP"), "committed_cont.csv")); regenerated <- read.csv("cyclotraj/inst/extdata/example_continuous.csv"); cmp <- all.equal(committed, regenerated); if (!isTRUE(cmp)) stop("data-raw/make_example_continuous.R no longer reproduces the committed example data: ", paste(cmp, collapse = "; ")); cat("continuous example data reproduced from its generator\n")'

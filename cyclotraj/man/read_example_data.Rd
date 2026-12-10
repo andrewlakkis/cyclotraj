@@ -4,15 +4,24 @@
 \alias{read_example_data}
 \title{Load the bundled example trajectory data}
 \usage{
-read_example_data()
+read_example_data(type = c("trajectories", "continuous"))
+}
+\arguments{
+\item{type}{Which example: \code{"trajectories"} (the default; binomial
+counts) or \code{"continuous"} (a continuous outcome for
+\code{family = "gaussian"}).}
 }
 \value{
-A raw data frame with columns \code{clone_id}, \code{patient_alias},
+For \code{type = "trajectories"}, a raw data frame with columns
+  \code{clone_id}, \code{patient_alias},
   \code{treatment}, \code{timepoint}, \code{n}, \code{n_tcells_tp},
   \code{perc}, \code{k}. Pass it to
   \code{\link{prepare_clone_data}} before modeling. Treatment arms are
   \code{arm_A} (the natural reference) through \code{arm_D}; trajectory
-  labels are \code{"Traj 1"} to \code{"Traj 6"}.
+  labels are \code{"Traj 1"} to \code{"Traj 6"}. For
+  \code{type = "continuous"}, a data frame with columns \code{unit_id},
+  \code{subject_id}, \code{treatment}, \code{week}, \code{volume},
+  \code{cluster}.
 }
 \description{
 Reads the synthetic example data distributed with the package: 500 units in
@@ -26,4 +35,15 @@ parameters chosen to reproduce the structural features that motivate it: a
 under 1\%, and unit-level variance far exceeding subject-level variance. The
 generating script is \code{data-raw/make_example_data.R} in the source
 repository. No real subject data is distributed with this package.
+
+\code{type = "continuous"} instead reads a synthetic continuous-outcome
+example for the Gaussian path (\code{data-raw/make_example_continuous.R}):
+144 units in 16 subjects, every subject carrying all three arms
+(\code{ctrl}, \code{drug_A}, \code{drug_B}) with 3 units per arm, measured
+weekly over weeks 0-4, with 15\% of units dropping out after week 3. Each
+subject belongs to cluster \code{"G1"} or \code{"G2"} (the trajectory
+analogue). On the log scale the control arm grows 0.35 per week;
+\code{drug_A} lowers that slope by 0.30 in G1 and 0.10 in G2 (with a
+subject-level random \code{drug_A}-by-time SD of 0.10), and \code{drug_B}
+has no effect.
 }

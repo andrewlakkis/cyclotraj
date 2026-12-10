@@ -67,6 +67,9 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
 
     build <- function(dk) {
       shiny::req(length(res()$trajectories) > 0)
+      # The summary figure is built for binomial fits (ratios of odds ratios);
+      # the tab is hidden for Gaussian fits.
+      shiny::req(!is_gaussian(res()))
       plot_figure3(res(), rule(), arms = arms(), log_y = log_y(), base_size = 12, dark = dk)
     }
     fig <- shiny::reactive(build(FALSE))

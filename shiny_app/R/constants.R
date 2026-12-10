@@ -218,6 +218,7 @@ SUBJECT_DEMO_PATH <- file.path("data", "example_subject_level.csv")
 
 DATA_SOURCES <- c("Example data (synthetic)" = "example",
                   "Subject-level demo (synthetic)" = "subject_demo",
+                  "Synthetic continuous example" = "continuous_example",
                   "Upload file" = "upload")
 
 # File-name safe text (no spaces or special characters).
@@ -225,3 +226,75 @@ safe_filename <- function(x) gsub("[^A-Za-z0-9_.-]", "_", x)
 
 HOLM_RULE_TEXT <- "Holm-adjusted within model and trajectory"
 rule_text <- function(rule) if (identical(rule, "raw")) "unadjusted" else HOLM_RULE_TEXT
+
+# ---- outcome family (binomial counts or a Gaussian continuous outcome) -------
+# Column mapping of the synthetic continuous example bundled with cyclotraj
+# (read_example_data("continuous")).
+CONTINUOUS_EXAMPLE_COLS <- list(clone = "unit_id", patient = "subject_id",
+                                treatment = "treatment", timepoint = "week",
+                                outcome = "volume", trajectory = "cluster",
+                                time_exact = NULL)
+
+OUTCOME_TYPES <- c("Counts out of a total (binomial)" = "binomial",
+                   "Continuous measurement (Gaussian)" = "gaussian")
+
+TRANSFORM_CHOICES <- c("none" = "none", "log(y + offset)" = "log")
+
+# Required mapped fields for each family. REQUIRED_FIELDS (above, in
+# mod_data.R) is the binomial set.
+REQUIRED_FIELDS_GAUSSIAN <- c("clone", "patient", "treatment", "timepoint", "outcome")
+
+# Family and effect scale of an analysis (older objects, such as the
+# precomputed example, carry neither and are binomial).
+res_family <- function(res) res$family %|0|% "binomial"
+res_scale <- function(res) res$scale %|0|% "odds_ratio"
+is_gaussian <- function(res) identical(res_family(res), "gaussian")
+
+# Labels on the active effect scale (cyclotraj::effect_label()).
+eff_label <- function(scale, what = "slope") cyclotraj::effect_label(scale %|0|% "odds_ratio", what)
+null_of <- function(scale) cyclotraj::null_value(scale %|0|% "odds_ratio")
+is_ratio_scale <- function(scale) !identical(scale, "difference")
+# Short slope label for compact headers.
+eff_short <- function(scale) switch(scale %|0|% "odds_ratio",
+  odds_ratio = "OR/wk", ratio = "Ratio/wk", difference = "Diff/wk")
+# Standard error label and test statistic name for coefficient tables.
+se_label <- function(scale) switch(scale %|0|% "odds_ratio",
+  odds_ratio = "SE (log odds)", ratio = "SE (log scale)", difference = "SE")
+stat_name <- function(family) if (identical(family, "gaussian")) "t" else "z"
+omni_stat_label <- function(family) if (identical(family, "gaussian")) "F" else "Chi-square"
+omni_test_name <- function(family)
+  if (identical(family, "gaussian")) "joint F test (Satterthwaite)" else "joint Wald test"
+
+# Joint-test note for the active family.
+joint_note <- function(family = "binomial") {
+  if (!identical(family, "gaussian")) return(JOINT_WALD_NOTE)
+  paste("The cyclotraj joint F test (Satterthwaite denominator df) uses each arm's",
+        "treatment-by-time interaction terms, so it asks whether an arm changes",
+        "differently over time: df = 1 (continuous) / the number of post-reference",
+        "timepoints (DiD). A version that also includes the reference-week difference",
+        "(level and shape) is shown for comparison.")
+}
+
+# Outcome name and transform recorded on a prepared data set.
+outcome_info <- function(prepared) {
+  tr <- attr(prepared, "cyclotraj_transform") %|0|% list(type = "none", offset = 0)
+  list(name = attr(prepared, "cyclotraj_outcome") %|0|% "outcome",
+       type = tr$type %|0|% "none", offset = tr$offset %|0|% 0)
+}
+# y-axis label of the model scale (Gaussian fits).
+model_scale_label <- function(prepared) {
+  oi <- outcome_info(prepared)
+  if (identical(oi$type, "log")) sprintf("log(%s + %s)", oi$name, format(oi$offset))
+  else oi$name
+}
+# Label of the marginal means (Gaussian fits): back-transformed when logged.
+emm_scale_label <- function(prepared) {
+  oi <- outcome_info(prepared)
+  if (identical(oi$type, "log")) sprintf("Geometric mean of %s", oi$name)
+  else sprintf("Mean of %s", oi$name)
+}
+
+GAUSSIAN_METHODS_TEXT <- paste(
+  "Both models were fitted by restricted maximum likelihood, and their F and t tests used",
+  "Satterthwaite denominator degrees of freedom; on the log scale, exponentiated effects are",
+  "ratios of geometric means.")

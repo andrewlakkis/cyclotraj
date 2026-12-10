@@ -27,6 +27,7 @@ summary_reactable <- function(st, dark = FALSE) {
   d <- summary_display(st)
   pal <- arm_palette(c(attr(st, "ref"), arms))   # full arm set: colours match the plots
   p_head <- if (identical(rule, "raw")) "P (unadjusted)" else "P (Holm)"
+  eff_head <- sprintf("%s [95%% CI]", eff_short(attr(st, "scale")))
   tag_style <- function(v) if (nzchar(v)) list(fontWeight = 600) else list()
   cols <- list(
     trajectory = reactable::colDef(name = "Trajectory", minWidth = 90, sticky = "left"),
@@ -36,7 +37,7 @@ summary_reactable <- function(st, dark = FALSE) {
   groups <- list(reactable::colGroup(attr(st, "unit") %|0|% "Clones", c("clones_total", "clones_ref")))
   for (a in arms) {
     pn <- st[[paste0("pnum__", a)]]
-    cols[[paste0("effect__", a)]] <- reactable::colDef(name = "OR/wk [95% CI]", minWidth = 150, align = "right")
+    cols[[paste0("effect__", a)]] <- reactable::colDef(name = eff_head, minWidth = 150, align = "right")
     cols[[paste0("p__", a)]] <- reactable::colDef(name = p_head, align = "right", minWidth = 85,
       style = function(v, i) if (!is.na(pn[i]) && pn[i] < 0.05) list(fontWeight = 700, background = "#D9A44133") else list())
     cols[[paste0("tag__", a)]] <- reactable::colDef(name = "Tag", minWidth = 85, style = tag_style)
@@ -59,6 +60,17 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
     output$table <- reactable::renderReactable(summary_reactable(st(), dark()))
     output$caption <- shiny::renderUI({
       r <- res(); ref <- levels(r$data$treatment)[1]
+      if (is_gaussian(r)) {
+        sc <- res_scale(r)
+        return(shiny::div(class = "small text-muted mb-2",
+          sprintf(paste0("Each arm versus the reference arm %s (reference week %s). %s: continuous-time",
+                         " %s with unadjusted Satterthwaite 95%% CI; P: %s; Tag: which model(s)",
+                         " detect a difference (both / slope only / DiD only). Omnibus P: package joint F test",
+                         " (Satterthwaite; interaction terms) and the version including the reference-week difference,",
+                         " unadjusted. Pattern from the pooled observed mean of the modelled outcome by week. Model: %s."),
+                  arm_label(ref), levels(r$data$timepoint_cat)[1], eff_short(sc),
+                  tolower(eff_label(sc, "slope")), rule_text(rule()), analysis_re_label(r))))
+      }
       shiny::div(class = "small text-muted mb-2",
         sprintf(paste0("Each arm versus the reference arm %s (reference week %s). OR/wk: continuous-time",
                        " slope odds ratio per week with unadjusted Wald 95%% CI; P: %s; Tag: which model(s)",

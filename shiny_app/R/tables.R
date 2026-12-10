@@ -71,14 +71,34 @@ wald_table_df <- function(om, tv, ref = NULL) {
   d <- om[om$trajectory == tv, , drop = FALSE]
   ord <- arm_display_order(d$treatment, ref)
   d <- d[order(d$model != "continuous", match(d$treatment, ord)), , drop = FALSE]
-  data.frame(Model = ifelse(d$model == "did", "Difference-in-differences", "Continuous-time"),
-             Arm = arm_label(d$treatment),
-             chisq_int = d$chisq_int, df_int = d$df_int, p_int = d$p_int,
-             chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg,
-             stringsAsFactors = FALSE)
+  lead <- data.frame(Model = ifelse(d$model == "did", "Difference-in-differences", "Continuous-time"),
+                     Arm = arm_label(d$treatment), stringsAsFactors = FALSE)
+  # Gaussian fits: joint F tests with Satterthwaite denominator df.
+  if ("F_int" %in% names(d))
+    return(cbind(lead, F_int = d$F_int, df_int = d$df_int, den_df_int = d$den_df_int,
+                 p_int = d$p_int, F_pkg = d$F_pkg, df_pkg = d$df_pkg,
+                 den_df_pkg = d$den_df_pkg, p_pkg = d$p_pkg))
+  cbind(lead, chisq_int = d$chisq_int, df_int = d$df_int, p_int = d$p_int,
+        chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg)
 }
 
 wald_reactable <- function(df, dark = FALSE) {
+  if ("F_int" %in% names(df)) {
+    return(app_reactable(df, dark = dark, columns = list(
+      F_pkg = num_coldef("F", 2),
+      df_pkg = reactable::colDef(name = "df", align = "right", maxWidth = 70),
+      den_df_pkg = num_coldef("Den. df", 1),
+      p_pkg = p_coldef("P (raw)", dark = dark),
+      F_int = num_coldef("F", 2),
+      df_int = reactable::colDef(name = "df", align = "right", maxWidth = 70),
+      den_df_int = num_coldef("Den. df", 1),
+      p_int = p_coldef("P (raw)", dark = dark)),
+      columnGroups = list(
+        reactable::colGroup("Package joint F test (Satterthwaite; interaction terms; change over time)",
+                            c("F_int", "df_int", "den_df_int", "p_int")),
+        reactable::colGroup("Including week 0 (level and shape; sensitivity)",
+                            c("F_pkg", "df_pkg", "den_df_pkg", "p_pkg")))))
+  }
   app_reactable(df, dark = dark, columns = list(
     chisq_pkg = num_coldef("Chi-square", 2),
     df_pkg = reactable::colDef(name = "df", align = "right", maxWidth = 70),
@@ -104,15 +124,20 @@ slopes_table_df <- function(s, ref = NULL) {
              stringsAsFactors = FALSE)
 }
 
+# The effect scale travels as attr(df, "scale") (odds ratios when absent).
 slopes_reactable <- function(df, dark = FALSE) {
+  scale <- attr(df, "scale") %|0|% "odds_ratio"
   app_reactable(df, dark = dark, columns = list(
     Group = reactable::colDef(name = "Group", minWidth = 90),
-    or = num_coldef("Odds ratio per week", 3),
+    or = num_coldef(eff_label(scale, "slope"), 3),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef("SE (log odds)", 3),
-    z = num_coldef("z", 2),
+    se = num_coldef(se_label(scale), 3),
+    z = num_coldef(stat_name(scale_family(scale)), 2),
     p = p_coldef("P (Tukey)", dark = dark)))
 }
+
+# Family implied by an effect scale (odds ratios are binomial).
+scale_family <- function(scale) if (identical(scale %|0|% "odds_ratio", "odds_ratio")) "binomial" else "gaussian"
 
 # Slope effects versus the reference only (rows of the arm-vs-reference
 # coefficients; P raw and Holm within the trajectory's slope family).
@@ -123,11 +148,11 @@ slopes_ref_table_df <- function(eff, ref = NULL) {
              stringsAsFactors = FALSE)
 }
 
-slopes_ref_reactable <- function(df, dark = FALSE) {
+slopes_ref_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
   app_reactable(df, dark = dark, columns = list(
-    or = num_coldef("Odds ratio per week", 3),
+    or = num_coldef(eff_label(scale, "slope"), 3),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef("SE (log odds)", 3), z = num_coldef("z", 2),
+    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p_raw = p_coldef("P (raw)", dark = dark),
     p_holm = p_coldef("P (Holm)", dark = dark)))
 }
@@ -141,32 +166,36 @@ did_ref_table_df <- function(d, ref = NULL) {
 }
 
 did_ref_reactable <- function(df, dark = FALSE) {
+  scale <- attr(df, "scale") %|0|% "odds_ratio"
   app_reactable(df, dark = dark, columns = list(
     Week = reactable::colDef(name = "Week", align = "right", maxWidth = 80),
-    or = num_coldef("Ratio of ORs", 3),
+    or = num_coldef(if (identical(scale %|0|% "odds_ratio", "odds_ratio")) "Ratio of ORs"
+                    else eff_label(scale, "did"), 3),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef("SE (log odds)", 3), z = num_coldef("z", 2),
+    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p_raw = p_coldef("P (raw)", dark = dark),
     p_holm = p_coldef("P (Holm)", dark = dark)))
 }
 
 # All arm-versus-reference interaction terms of one trajectory (both models).
-effects_table_df <- function(eff, ref = NULL) {
+effects_table_df <- function(eff, ref = NULL, scale = "odds_ratio") {
   ord <- arm_display_order(eff$arm, ref)
   eff <- eff[order(eff$model != "slope", match(eff$arm, ord), eff$time), , drop = FALSE]
+  did_q <- if (identical(scale %|0|% "odds_ratio", "odds_ratio")) "Ratio of ORs"
+           else eff_label(scale, "did")
   data.frame(Model = ifelse(eff$model == "slope", "Continuous-time", "Difference-in-differences"),
              Arm = arm_label(eff$arm),
-             Quantity = ifelse(eff$model == "slope", "Odds ratio per week",
-                               sprintf("Ratio of ORs, week %s", format(eff$time))),
+             Quantity = ifelse(eff$model == "slope", eff_label(scale, "slope"),
+                               sprintf("%s, week %s", did_q, format(eff$time))),
              or = eff$or, ci = fmt_ci(eff$lo, eff$hi), se = eff$se, z = eff$log_or / eff$se,
              p_raw = eff$p_raw, p_holm = eff$p_holm, stringsAsFactors = FALSE)
 }
 
-effects_reactable <- function(df, dark = FALSE) {
+effects_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
   app_reactable(df, dark = dark, page = 15, columns = list(
     or = num_coldef("Estimate", 3),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef("SE (log odds)", 3), z = num_coldef("z", 2),
+    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p_raw = p_coldef("P (raw)", dark = dark),
     p_holm = p_coldef("P (Holm)", dark = dark)))
 }
@@ -186,27 +215,44 @@ did_all_table_df <- function(dc, lev, ref) {
   }
   tp <- gsub("timepoint_cat", "week ", as.character(dc$timepoints), fixed = TRUE)
   tp <- gsub(" - ", " minus ", tp, fixed = TRUE)
+  stat <- if (!is.null(dc$z.ratio)) dc$z.ratio else dc$t.ratio
   data.frame(Arms = relabel(dc$treatments), Weeks = tp,
-             estimate = dc$estimate, se = dc$SE, z = dc$z.ratio, p = dc$p.value,
+             estimate = dc$estimate, se = dc$SE, z = stat, p = dc$p.value,
              stringsAsFactors = FALSE)
 }
 
-did_all_reactable <- function(df, dark = FALSE) {
+did_all_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
+  est_lab <- switch(scale %|0|% "odds_ratio", odds_ratio = "Estimate (log odds)",
+                    ratio = "Estimate (log scale)", difference = "Estimate")
   app_reactable(df[order(df$p), , drop = FALSE], dark = dark, columns = list(
-    estimate = num_coldef("Estimate (log odds)", 3),
-    se = num_coldef("SE (log odds)", 3), z = num_coldef("z", 2),
+    estimate = num_coldef(est_lab, 3),
+    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p = p_coldef("P (Tukey)", dark = dark)))
 }
 
 emm_table_df <- function(e, ref) {
   e <- order_by_arm(as.data.frame(e), "treatment", ref)
+  # Gaussian fits: means on the outcome scale (geometric means when logged).
+  if (is.null(e$prob)) {
+    m <- if (!is.null(e$response)) e$response else e$emmean
+    return(data.frame(Arm = arm_label(e$treatment, ref),
+                      Week = as.numeric(as.character(e$timepoint_cat)),
+                      mean = m, lo = e$lower.CL, hi = e$upper.CL,
+                      stringsAsFactors = FALSE))
+  }
   data.frame(Arm = arm_label(e$treatment, ref),
              Week = as.numeric(as.character(e$timepoint_cat)),
              pct = 100 * e$prob, lo = 100 * e$asymp.LCL, hi = 100 * e$asymp.UCL,
              stringsAsFactors = FALSE)
 }
 
-emm_reactable <- function(df, unit = "clone", dark = FALSE) {
+emm_reactable <- function(df, unit = "clone", dark = FALSE, label = NULL) {
+  if ("mean" %in% names(df))
+    return(app_reactable(df, dark = dark, columns = list(
+      Week = reactable::colDef(align = "right"),
+      mean = num_coldef(label %|0|% "Mean", 3),
+      lo = num_coldef("95% CI lower", 3),
+      hi = num_coldef("95% CI upper", 3))))
   app_reactable(df, dark = dark, columns = list(
     Week = reactable::colDef(align = "right"),
     pct = num_coldef(sprintf("Typical-%s frequency (%%)", unit), 4),
@@ -215,19 +261,28 @@ emm_reactable <- function(df, unit = "clone", dark = FALSE) {
 }
 
 diag_table_df <- function(dg) {
-  data.frame(Model = ifelse(dg$model == "did", "Difference-in-differences", "Continuous-time"),
+  out <- data.frame(Model = ifelse(dg$model == "did", "Difference-in-differences", "Continuous-time"),
              Observations = dg$n_obs, Converged = dg$converged, Singular = dg$singular,
              sd_clone = dg$sd_clone, sd_patient = dg$sd_patient,
              Messages = dg$message, stringsAsFactors = FALSE)
+  # Gaussian fits also report the residual SD and the random-effects formula.
+  if (!is.null(dg$sd_residual)) {
+    out$sd_residual <- dg$sd_residual
+    out$re_formula <- dg$re_formula
+  }
+  out
 }
 
 diag_reactable <- function(df, dark = FALSE) {
   yn <- function(v) if (isTRUE(v)) "yes" else if (isFALSE(v)) "no" else "NA"
+  gauss <- "sd_residual" %in% names(df)
   app_reactable(df, dark = dark, columns = list(
     Converged = reactable::colDef(cell = yn),
     Singular = reactable::colDef(cell = yn),
-    sd_clone = num_coldef("SD unit (log odds)", 4),
-    sd_patient = num_coldef("SD subject (log odds)", 4),
+    sd_clone = num_coldef(if (gauss) "SD unit intercept (model scale)" else "SD unit (log odds)", 4),
+    sd_patient = num_coldef(if (gauss) "SD subject intercept (model scale)" else "SD subject (log odds)", 4),
+    sd_residual = num_coldef("Residual SD", 4),
+    re_formula = reactable::colDef(name = "Random effects", minWidth = 260),
     Messages = reactable::colDef(minWidth = 220)))
 }
 

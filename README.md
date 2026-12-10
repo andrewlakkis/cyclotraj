@@ -101,7 +101,8 @@ Inference, per group:
 remotes::install_github("andrewlakkis/cyclotraj", subdir = "cyclotraj")
 ```
 
-Requires R >= 4.1. Imports `lme4`, `emmeans`, `car`, `ggplot2`.
+Requires R >= 4.1. Imports `lme4`, `emmeans`, `car`, `ggplot2`. The Gaussian
+(continuous-outcome) path also needs `lmerTest` (Suggests).
 
 ## Runnable example
 
@@ -158,6 +159,49 @@ as rows silently dropped from the analysis set: non-numeric time, a missing
 identifier or treatment label, missing or non-numeric counts, negative counts,
 `count > total`, and a `total` of zero.
 
+## Continuous outcomes (Gaussian path)
+
+The same two-model design works for a continuous measurement such as a tumor
+volume or a cytokine level. Set `family = "gaussian"` once, in
+`prepare_clone_data()`; every downstream function reads it from the data or the
+model. Both time encodings are then fitted as linear mixed models (REML, via
+`lmerTest`, which is in Suggests), the joint test becomes an F test with
+Satterthwaite denominator degrees of freedom, and the contrasts use Satterthwaite
+t tests. With `transform = "log"` the outcome is modeled as `log(y + offset)`, so
+effects exponentiate to ratios of geometric means (see `effect_scale()` and
+`effect_label()`).
+
+```r
+raw <- read_example_data("continuous")   # synthetic: 144 units in 16 subjects, weeks 0-4
+res <- run_clone_analysis(
+  raw, clone = "unit_id", patient = "subject_id", timepoint = "week",
+  trajectory = "cluster", treatment_ref = "ctrl",
+  family = "gaussian", outcome = "volume", transform = "log",
+  re_unit = "slope", re_subject = "slope", random_trt_time = TRUE)
+
+results_table(res)        # trajectory, model, treatment, df, den_df, F, p_value
+tr <- res$trajectories[["G1"]]
+tr$slopes                 # slope contrasts, plus ratio / ratio.LCL / ratio.UCL
+coef_table(tr$did)        # each arm-by-week effect vs the reference, as ratios
+```
+
+Richer random-effects structures are available, always as uncorrelated terms:
+`re_unit = "slope"` and `re_subject = "slope"` add random slopes on time, and
+`random_trt_time = TRUE` adds a subject-level random treatment-by-time effect
+(one term per non-reference arm, or per arm and week in the DiD model), which
+matters when every subject carries every arm. A custom string can be passed
+with `random = "..."`; extra columns it needs are carried through with
+`prepare_clone_data(keep = ...)`. If exact observation times differ from the
+nominal weeks, `time_exact = "day_over_7"` feeds them to the continuous model
+while the DiD model keeps the binned weeks. Unbalanced panels and dropout are
+fine; rows with a missing outcome must be dropped first. The binomial defaults
+are unchanged: the default random-effects string is still
+`(1 | clone_id) + (1 | patient_id)`.
+
+In the synthetic example, `drug_A` lowers the weekly log-scale growth by 0.30 in
+cluster `G1` and `drug_B` has no effect; the continuous-model joint F test gives
+P = 1.0e-4 for `drug_A` and P = 0.54 for `drug_B` in `G1`.
+
 ## Shiny app
 
 `shiny_app/` is a `bslib` dashboard for running and reading the pipeline without
@@ -211,6 +255,11 @@ unadjusted P values. A session idle for **1 hour** is closed by the browser, wit
 server-side backstop that closes sessions silent for 65 minutes. A dark-mode switch sits
 in the navigation bar.
 
+The sidebar's **Outcome type** switch also accepts a continuous measurement, fitted with
+the package's Gaussian path (REML, Satterthwaite F and t tests, optional log transform and
+random slopes); a synthetic continuous example is offered as a data source, and labels
+switch to the active effect scale.
+
 The models, joint Wald tests, contrasts, marginal means and fitted curves all come from
 the package. The app adds a thin inference layer on top of those fits, in
 `shiny_app/R/stats.R`: the effects versus the reference arm with **Holm adjustment**
@@ -227,9 +276,9 @@ R CMD build cyclotraj && R CMD check cyclotraj_*.tar.gz
 Rscript -e 'devtools::test("cyclotraj")'
 ```
 
-Current status on R 4.5.0: **55 assertions in 13 `test_that` blocks, all
-passing** (~3 s), and `R CMD check --as-cran` reports **0 errors, 0 warnings,
-1 NOTE**. The NOTE is the CRAN incoming-feasibility check flagging a new
+Current status on R 4.5.0: **177 expectations in 36 `test_that` blocks, all
+passing** (including 119 for the Gaussian path in `test-gaussian.R`), and
+`R CMD check --as-cran` reports **0 errors, 0 warnings, 1 NOTE**. The NOTE is the CRAN incoming-feasibility check flagging a new
 submission and a `URL:` field that does not resolve until this repository is
 public.
 
@@ -254,11 +303,12 @@ tables are pinned down too.
 ```
 cyclotraj/            the R package
   R/                  prep, fit, inference, plots, pipeline
-  man/                15 roxygen-generated help pages
+  man/                19 roxygen-generated help pages
   tests/testthat/     schema tests + model-recovery tests
   vignettes/          worked end-to-end example
-  inst/extdata/       the synthetic example dataset
-data-raw/             make_example_data.R -- the seeded generator for that data
+  inst/extdata/       the synthetic example datasets (counts; continuous)
+data-raw/             make_example_data.R and make_example_continuous.R -- the
+                      seeded generators for the two synthetic datasets
 shiny_app/            bslib dashboard
   app.R               package loading, theme, navigation, module wiring
   R/                  modules (mod_*.R), app-side stats, plots, tables, export
@@ -269,7 +319,7 @@ shiny_app/            bslib dashboard
 .github/workflows/    R CMD check on push and pull request
 ```
 
-Fourteen exported functions. `prepare_clone_data()` and `run_clone_analysis()`
+Eighteen exported functions. `prepare_clone_data()` and `run_clone_analysis()`
 are the entry points; everything else is callable on its own so the pieces can
 be used without the wrapper.
 
@@ -294,6 +344,14 @@ numerically zero in 8 of the 12 fits the pipeline produces on this data, and 9
 of the 12 are flagged singular. That is a real property of this design, not a simulation
 artifact, and it is why `glmm_diagnostics()` exists and why the vignette reads
 the two models together instead of trusting one.
+
+A second synthetic dataset, `read_example_data("continuous")`, exercises the
+Gaussian path. It is generated by `data-raw/make_example_continuous.R` (seed
+20261209): 16 subjects each carrying all three arms (`ctrl`, `drug_A`,
+`drug_B`) with 3 units per arm, weekly measurements at weeks 0-4, exactly 15% of
+units dropping out after week 3, and a log-scale model with subject and unit
+random intercepts and slopes, a subject-level random `drug_A`-by-time effect,
+and a true null arm (`drug_B`).
 
 No real subject data is distributed with this package.
 

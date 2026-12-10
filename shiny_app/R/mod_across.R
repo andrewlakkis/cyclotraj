@@ -67,12 +67,15 @@ mod_across_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       ref <- levels(res$data$treatment)[1]
       d <- arm_across_df(res, a, rule())
       if (is.null(d)) return(shiny::p("No slope effects available for this arm."))
-      up <- sum(d$sig & d$or > 1); dn <- sum(d$sig & d$or < 1)
+      up <- sum(d$sig & d$log_or > 0); dn <- sum(d$sig & d$log_or < 0)
+      sc <- res_scale(res); nul <- format(null_of(sc))
+      what <- if (is_gaussian(res)) tolower(eff_label(sc, "slope")) else "slope odds ratio per week"
       did_only <- sum(d$tag %in% "DiD only")
       shiny::tagList(
         shiny::p(shiny::HTML(sprintf(
-          "Each row is the continuous-time slope odds ratio per week of <b>%s</b> versus %s in one trajectory, with an unadjusted Wald 95%% CI. Right of 1 means a steeper rise (or slower decline) than the reference; left of 1 a steeper decline.",
-          arm_label(a), arm_label(ref)))),
+          "Each row is the continuous-time %s of <b>%s</b> versus %s in one trajectory, with an unadjusted %s 95%% CI. Right of %s means a steeper rise (or slower decline) than the reference; left of %s a steeper decline.",
+          what, arm_label(a), arm_label(ref),
+          if (is_gaussian(res)) "Satterthwaite" else "Wald", nul, nul))),
         shiny::p(shiny::HTML(sprintf(
           "Under %s, %s shows a <b>steeper rise than reference</b> in <b>%d</b> and a <b>steeper decline than reference</b> in <b>%d</b> trajectories%s.",
           rule_label(rule()), arm_label(a), up, dn,
