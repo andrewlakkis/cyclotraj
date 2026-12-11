@@ -22,6 +22,9 @@ suppressMessages({
   library(patchwork)
 })
 
+## declare lmerTest (needed by cyclotraj for Gaussian fits) so deployment bundles it
+if (FALSE) library(lmerTest)
+
 ## the default 5 MB cap is smaller than the clone tables this app is meant for
 options(shiny.maxRequestSize = 100 * 1024^2)
 

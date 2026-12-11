@@ -1,10 +1,12 @@
 # cyclotraj explorer (Shiny app)
 
 An interactive dashboard for the `cyclotraj` pipeline. It tests whether treatment groups
-differ in the longitudinal dynamics of tracked units, using two binomial generalized
-linear mixed models per trajectory group. T-cell clones tracked during cancer
-immunotherapy are the motivating application; any long-format table of counts out of
-sample totals over time fits the same framework. The bundled example data are
+differ in the longitudinal dynamics of tracked units, using two mixed models per
+trajectory group: binomial generalized linear mixed models for counts out of sample
+totals, or Gaussian linear mixed models for continuous measurements. T-cell clones
+tracked during cancer immunotherapy are the motivating application; any long-format
+table of counts out of sample totals, or of continuous measurements, over time fits
+the same framework. The bundled example data are
 **synthetic** (the package's `example_trajectories.csv`, arms `arm_A` to `arm_D`).
 
 ## How to run
@@ -14,7 +16,7 @@ From the repository root:
 ```r
 install.packages(c("shiny", "bslib", "ggplot2", "reactable", "fontawesome", "patchwork",
                    "cachem", "rlang", "data.table", "readxl", "writexl", "zip", "ragg",
-                   "pkgload", "lme4", "emmeans", "car"))
+                   "pkgload", "lme4", "emmeans", "car", "lmerTest"))
 shiny::runApp("shiny_app")
 ```
 
@@ -96,6 +98,7 @@ clone x patient x week). Fields, mapped in the sidebar after upload:
 | Timepoint | numeric time, for example weeks |
 | Count | cells of this unit in the sample (whole numbers) |
 | Total (denominator) | all cells measured in that sample |
+| Outcome (Gaussian only) | a continuous measurement, mapped in place of Count and Total |
 | Trajectory (optional) | a cluster label; models are fitted within each label |
 
 CSV, TSV/TXT and Excel files are accepted (up to 100 MB). Column names are

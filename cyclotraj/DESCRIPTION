@@ -1,13 +1,14 @@
 Package: cyclotraj
-Title: Mixed-Model Testing of Treatment Effects on Longitudinal Count Trajectories
+Title: Mixed Models for Treatment Effects on Nested Longitudinal Data
 Version: 0.3.0
 Authors@R:
     person("Andrew", "Lakkis", email = "Andrew.Lakkis@pennmedicine.upenn.edu",
            role = c("aut", "cre"))
 Description: A reusable framework for testing treatment-group differences in
-    nested longitudinal count data: units measured repeatedly within subjects,
-    where subjects are assigned to treatment groups and each observation is a
-    count out of a sample-specific total. Counts are modeled with binomial
+    nested longitudinal data: units measured repeatedly within subjects,
+    where subjects are assigned to treatment groups and each observation is
+    either a count out of a sample-specific total or a continuous
+    measurement. Counts are modeled with binomial
     generalized linear mixed-effects models (logit link) in two
     parameterizations of time that are read together: a continuous-time
     (linear-slope) model for sustained trends, and a difference-in-differences

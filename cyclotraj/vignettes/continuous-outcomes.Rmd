@@ -1,0 +1,153 @@
+---
+title: "Continuous outcomes: the Gaussian path in cyclotraj"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Continuous outcomes: the Gaussian path in cyclotraj}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+has_lmerTest <- requireNamespace("lmerTest", quietly = TRUE)
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7,
+                      fig.height = 4.5, eval = has_lmerTest)
+```
+
+## Overview
+
+Not every longitudinal outcome is a count out of a sample total. Tumor
+volumes, cytokine concentrations and flow-cytometry intensities are continuous
+measurements, and for these `cyclotraj` offers a Gaussian path: a linear mixed
+model with the same two time encodings as the binomial path (a continuous-time
+slope model and a difference-in-differences model), fitted with `lmerTest` so
+that tests use Satterthwaite degrees of freedom. The family is set once, in
+`prepare_clone_data()`, and every downstream function reads it from the data.
+The Gaussian path needs the suggested package `lmerTest`; this vignette is not
+evaluated when it is absent.
+
+The example data are **synthetic**, simulated by
+`data-raw/make_example_continuous.R`. Sixteen subjects each carry all three
+arms (`ctrl`, `drug_A`, `drug_B`) with three units per arm, measured weekly at
+weeks 0 to 4, and about 15% of units drop out before week 4. On the log scale
+the control arm grows by 0.35 per week, `drug_A` lowers that slope by 0.30 in
+cluster `G1` (0.10 in `G2`), and `drug_B` has no effect. Each subject also has
+its own random `drug_A` effect on the slope, so the size of the treatment
+effect varies between subjects.
+
+```{r setup}
+library(cyclotraj)
+```
+
+## Prepare the data
+
+The `outcome` argument names the continuous column, and `transform = "log"`
+models `log(volume + offset)` (the default `offset = 1` keeps zero volumes
+finite; use `offset = 0` for a strictly positive outcome). The `cluster`
+column plays the role of the trajectory label, so each cluster is analyzed
+separately. Two further options exist for designs that need them:
+`time_exact` supplies exact observation times for the slope model while the
+difference-in-differences model keeps the binned `timepoint`, and `keep`
+carries extra columns through for use in a custom `random` formula.
+
+```{r prep}
+raw <- read_example_data("continuous")
+head(raw, 3)
+
+g <- prepare_clone_data(raw, clone = "unit_id", patient = "subject_id",
+                        timepoint = "week", trajectory = "cluster",
+                        treatment_ref = "ctrl", family = "gaussian",
+                        outcome = "volume", transform = "log")
+levels(g$treatment)      # reference (control) arm first
+effect_scale(g)          # effects are ratios of geometric means
+```
+
+## Run the pipeline
+
+`run_clone_analysis()` fits both models to every cluster. Because each subject
+in these data contributes units to every arm, and the drug effect varies
+between subjects, the fit adds uncorrelated random slopes on time for unit and
+subject (`re_unit = "slope"`, `re_subject = "slope"`) and the subject-level
+random treatment-by-time effect (`random_trt_time = TRUE`). The `re_did`
+argument can override any of these settings for the difference-in-differences
+model alone, for example `re_did = list(random_trt_time = FALSE)`.
+
+```{r run, message = FALSE, warning = FALSE}
+res <- run_clone_analysis(g, prepare = FALSE, re_unit = "slope",
+                          re_subject = "slope", random_trt_time = TRUE)
+res
+```
+
+`results_table()` collects the joint F tests of the treatment-by-time terms
+(numerator df 1 for the slope model and 4 for the difference-in-differences
+model, Satterthwaite denominator df). As simulated, `drug_A` alters growth in
+both clusters, more strongly in `G1`, while `drug_B` does not.
+
+```{r results}
+results_table(res)
+```
+
+## Contrasts and effects in one cluster
+
+The pairwise slope contrasts are differences of log-scale slopes. Under the
+log transform the `ratio` columns give their exponentials with unadjusted 95%
+intervals; P values are Tukey adjusted.
+
+```{r slopes}
+tr <- res$trajectories[["G1"]]
+tr$slopes[, c("contrast", "estimate", "ratio", "ratio.LCL", "ratio.UCL",
+              "p.value")]
+```
+
+`coef_table()` reports each arm against the reference arm. For the
+difference-in-differences model, `effect` is the ratio of that arm's
+geometric-mean fold change from week 0 to the control arm's.
+
+```{r coefs}
+ct <- coef_table(tr$did)
+ct[, c("arm", "time", "effect", "effect_lower", "effect_upper", "p_value")]
+```
+
+## How to read the effects
+
+With `transform = "log"`, every exponentiated effect is a ratio of geometric
+means relative to the reference arm, here `ctrl`. A slope ratio of 0.74 for
+`drug_A` versus `ctrl` (the reciprocal of the 1.35 shown above for
+`ctrl - drug_A`) means that the geometric-mean volume under `drug_A`
+grows by a factor 0.74 times that of control each week, and a
+difference-in-differences ratio of 0.29 at week 4 means that its
+geometric-mean fold change since week 0 is 29% of the control arm's; a ratio
+of 1 is no effect (with `transform = "none"` effects are differences, null 0).
+Add the subject-level random treatment-by-time effect whenever subjects
+contribute units to more than one arm, as in a xenograft study where each
+model is implanted into treated and control animals, because the treatment
+effect can then vary between subjects and leaving that variation out treats
+units as independent replicates of the effect and overstates precision.
+
+The comparison below shows this for cluster `G1`. Without the subject-level
+terms the denominator df for the `drug_A` test are in the hundreds (the units
+are counted as replicates); with them they fall to about the number of
+subjects in the cluster (eight), which is the honest amount of replication
+for a treatment effect that varies by subject.
+
+```{r compare, message = FALSE, warning = FALSE}
+g1 <- g[g$trajectory == "G1", ]
+plain <- joint_wald(fit_continuous(g1))
+rich <- res$trajectories[["G1"]]$joint_wald$continuous
+rbind(cbind(fit = "intercepts only", plain),
+      cbind(fit = "with random_trt_time", rich))
+```
+
+Check `tr$diagnostics` (or `glmm_diagnostics()`) after a richer fit; a
+singular fit means at least one variance component is estimated at zero and
+can be simplified with `re_did` or a custom `random` string.
+
+## Plot with confidence bands
+
+`plot_trajectory()` draws the observed units with the fitted curve and its 95%
+confidence band on the modeling scale, here `log(volume + 1)`. To report the
+fit on the volume scale instead, `predict_with_ci(model, data, scale = "response")`
+back-transforms the fitted curve and band to geometric means.
+
+```{r plot, message = FALSE, warning = FALSE}
+plot_trajectory(g1, tr$continuous, title = "Cluster G1: continuous-time fit")
+```

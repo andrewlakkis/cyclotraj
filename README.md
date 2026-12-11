@@ -3,19 +3,21 @@
 [![R-CMD-check](https://github.com/andrewlakkis/cyclotraj/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/andrewlakkis/cyclotraj/actions/workflows/R-CMD-check.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Mixed-model testing of treatment effects on longitudinal count trajectories.**
+**Mixed models for treatment effects on nested longitudinal data.**
 
 `cyclotraj` is an R package for a specific, recurring inference problem: you have
 many *units* tracked repeatedly over time, nested inside *subjects*, where each
 subject is assigned to one *treatment group*, and each observation is a **count
-out of a sample-specific total**. You want to test whether the treatment groups
+out of a sample-specific total** or a **continuous measurement** (see
+[Continuous outcomes](#continuous-outcomes-gaussian-path) below). You want to test whether the treatment groups
 differ in how the units change over time.
 
 The motivating application is immune monitoring during cancer therapy, where
 the units are T-cell clones tracked in a patient's blood. Nothing in the method
 is specific to that domain: the same structure arises in flow-cytometry subset
 frequencies, microbiome abundances, and any repeated "successes out of trials"
-measurement compared across arms. The API keeps the vocabulary of the
+measurement compared across arms, and, for continuous outcomes, in tumor volumes
+or cytokine levels tracked over time. The API keeps the vocabulary of the
 motivating application, so throughout it a `clone` is the unit and a `patient`
 is the subject it sits in.
 
@@ -23,7 +25,7 @@ is the subject it sits in.
 
 ## The statistical problem
 
-Suppose unit *i*, in subject *m*, at timepoint *j*, yields a count
+For count outcomes, suppose unit *i*, in subject *m*, at timepoint *j*, yields a count
 $Y_{ijm}$ out of a total $N_{jm}$. Three features of this data break the
 obvious analyses:
 
@@ -45,7 +47,8 @@ nesting, and the information shared across timepoints, and it gives you a
 
 ## The modeling approach
 
-`cyclotraj` fits a binomial generalized linear mixed model with a logit link:
+For count outcomes, `cyclotraj` fits a binomial generalized linear mixed model
+with a logit link (continuous outcomes use the Gaussian path described below):
 
 $$Y_{ijm}\sim\mathrm{Binomial}(N_{jm},\,p_{ijm}),\qquad
 \mathrm{logit}(p_{ijm}) = x_{ijm}^{\top}\beta + u_i + v_m,$$
@@ -210,7 +213,7 @@ writing R, on the bundled synthetic example or on an uploaded table:
 ```r
 install.packages(c("shiny", "bslib", "ggplot2", "reactable", "fontawesome", "patchwork",
                    "cachem", "rlang", "data.table", "readxl", "writexl", "zip", "ragg",
-                   "pkgload", "lme4", "emmeans", "car"))
+                   "pkgload", "lme4", "emmeans", "car", "lmerTest"))
 shiny::runApp("shiny_app")      # from the repository root
 ```
 
@@ -294,7 +297,9 @@ coefficients in `Traj 4` put the step at the weeks it was simulated at (0 at
 week 3, then 0.80 and 0.95) rather than spreading it. They also assert
 *calibration*: in `Traj 2`, the group generated with no treatment effect at all,
 every omnibus test and every difference-in-differences contrast is
-non-significant. The joint Wald degrees of freedom (2 continuous, 4 DiD), the
+non-significant. The joint Wald degrees of freedom (1 continuous and 3 DiD by default, 2 and 4
+with `include_baseline = TRUE`), the Gaussian joint *F*-test degrees of freedom
+(1 continuous and 4 DiD, in `test-gaussian.R`), the
 variance-component ordering, and the shape and column names of the returned
 tables are pinned down too.
 

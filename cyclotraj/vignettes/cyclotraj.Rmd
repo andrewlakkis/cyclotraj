@@ -128,3 +128,10 @@ res <- run_clone_analysis(
   trajectory = NULL, treatment_ref = "control"
 )
 ```
+
+## Continuous outcomes
+
+For a continuous measurement, such as a tumor volume, set
+`family = "gaussian"` and name the `outcome` column in `prepare_clone_data()`;
+the same workflow then fits linear mixed models with joint F tests. See
+`vignette("continuous-outcomes", package = "cyclotraj")`.

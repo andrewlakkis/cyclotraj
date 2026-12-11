@@ -1,9 +1,9 @@
-#' cyclotraj: Mixed-model testing of treatment effects on clone trajectories
+#' cyclotraj: Mixed Models for Treatment Effects on Nested Longitudinal Data
 #'
 #' A reusable framework for testing treatment effects in nested longitudinal
-#' count data: units measured repeatedly within subjects, where subjects are
-#' assigned to treatment groups and each observation is a count out of a
-#' sample-specific total. Counts are modeled with binomial generalized linear
+#' data: units measured repeatedly within subjects, where subjects are
+#' assigned to treatment groups and each observation is either a count out of
+#' a sample-specific total or a continuous measurement. Counts are modeled with binomial generalized linear
 #' mixed-effects models (logit link) in two complementary parameterizations of
 #' time, read together:
 #'

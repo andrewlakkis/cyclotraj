@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using the metadata from this file."
+title: cyclotraj
+abstract: >-
+  Mixed models for treatment effects on nested longitudinal data.
+  An R package for testing treatment-group differences in nested longitudinal
+  data with binomial generalized linear mixed models and Gaussian linear mixed
+  models, using continuous-time and difference-in-differences encodings of time.
+type: software
+authors:
+  - given-names: Andrew
+    family-names: Lakkis
+version: 0.3.0
+# The Zenodo DOI will be added here at release.
+license: MIT
+repository-code: "https://github.com/andrewlakkis/cyclotraj"
+url: "https://github.com/andrewlakkis/cyclotraj"
+keywords:
+  - R
+  - mixed models
+  - longitudinal data
+  - T-cell receptor
+  - immunotherapy

@@ -1,0 +1,21 @@
+citHeader("To cite the cyclotraj software in publications, please use:")
+
+## Title and version are read from DESCRIPTION so they cannot drift from it.
+ctitle   <- paste0(meta$Package, ": ", gsub("[[:space:]]+", " ", meta$Title))
+cversion <- paste("R package version", meta$Version)
+
+bibentry(
+  bibtype = "Manual",
+  title   = ctitle,
+  author  = person("Andrew", "Lakkis"),
+  year    = "2026",
+  note    = cversion,
+  url     = "https://github.com/andrewlakkis/cyclotraj",
+  textVersion = paste0(
+    "Lakkis A (2026). ", ctitle, ". ", cversion,
+    ", https://github.com/andrewlakkis/cyclotraj."
+  )
+)
+
+citFooter("A paper describing the method is in preparation; this entry will be",
+          "updated with the publication details once it is available.")
