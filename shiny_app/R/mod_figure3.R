@@ -13,19 +13,8 @@ mod_figure3_ui <- function(id) {
         info_tip(TIPS$figure3)),
       bslib::card_body(
         how_to_read(
-          shiny::p("One column per trajectory. Row A shows the observed series of every",
-            "unit (grey) and, for each arm, the difference-in-differences marginal mean",
-            "at each week with its 95% CI (a typical unit, random effects at 0)."),
-          shiny::p("Row B has one row per arm, each compared with the reference arm as a",
-            "ratio of odds ratios relative to the reference week. The line and band are",
-            "the continuous-time model; the points are the difference-in-differences",
-            "model. Filled points and solid lines are significant under the sidebar rule",
-            "(by default Holm within each model and trajectory); open points and dashed",
-            "lines are not. Text appears only where a difference is significant: the slope",
-            "odds ratio per week and its P value, or, when only the difference-in-differences",
-            "model detects it, the significant week(s). Bottom left of each cell: which",
-            "model(s) detect a difference (both, slope only or DiD only); bottom right: the",
-            "number of units in that arm.")),
+          shiny::p("Row A: observed series and marginal means by arm. Row B: each arm",
+            "versus the reference; filled points are significant.")),
         controls_row(
           shiny::uiOutput(ns("arms_ui")),
           bslib::input_switch(ns("log_y"), "Log scale (y)", TRUE)),
@@ -85,12 +74,10 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
     output$caption <- shiny::renderUI({
       r <- res()
       shiny::div(class = "small text-muted mb-1",
-        shiny::tags$b("Significance: "),
-        if (identical(rule(), "raw")) "unadjusted P < 0.05" else paste0(HOLM_RULE_TEXT, ", P < 0.05"),
-        ". ", shiny::tags$b("Reference arm: "), arm_label(ref()), ". ",
-        shiny::tags$b("Reference week: "), levels(r$data$timepoint_cat)[1], ". ",
-        shiny::tags$b("Model: "), analysis_re_label(r), ". ",
-        "Row B shows ratios of odds ratios (week t vs the reference week) on a log scale.")
+        sprintf("Reference: %s, week %s. Significance: %s.",
+                arm_label(ref()), levels(r$data$timepoint_cat)[1],
+                if (identical(rule(), "raw")) "unadjusted P < 0.05"
+                else paste0(HOLM_RULE_TEXT, ", P < 0.05")))
     })
 
     fname <- function(ext) safe_filename(sprintf("cyclotraj_summary_figure_%s_%s.%s", ref(), rule(), ext))

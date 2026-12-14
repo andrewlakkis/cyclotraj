@@ -17,19 +17,17 @@ mod_export_ui <- function(id) {
       bslib::card(
         bslib::card_header(fontawesome::fa("box-archive", a11y = "deco"), " Bundles"),
         bslib::card_body(
-          shiny::p(class = "small", "The ZIP holds every table (CSV, stacked across",
-            "trajectories), every figure (PNG and PDF), settings.txt, a self-contained",
-            "reproduce.R and a methods paragraph. Building it renders all figures and",
-            "takes a few seconds."),
+          shiny::p(class = "small",
+            "Every table, figure, settings.txt, reproduce.R and a methods paragraph."),
           shiny::div(class = "d-flex flex-wrap gap-2",
             dl("dl_zip", "All (ZIP)", "file-zipper"),
             dl("dl_xlsx", "All tables (XLSX)", "file-excel"),
             dl("dl_repro", "reproduce.R", "code"),
             dl("dl_methods", "Methods (TXT)", "file-lines"),
             dl("dl_methods_tex", "Methods (LaTeX)", "file-code")),
-          shiny::hr(),
-          shiny::tags$b("Settings"),
-          shiny::verbatimTextOutput(ns("settings")))),
+          bslib::accordion(open = FALSE, class = "mt-2",
+            bslib::accordion_panel("Settings",
+              shiny::verbatimTextOutput(ns("settings")))))),
       bslib::card(
         bslib::card_header(fontawesome::fa("file-lines", a11y = "deco"), " Methods paragraph (paste-ready)"),
         bslib::card_body(
@@ -41,6 +39,7 @@ mod_export_ui <- function(id) {
 
 mod_export_server <- function(id, fit, rule, settings) {
   shiny::moduleServer(id, function(input, output, session) {
+    ns <- session$ns
     res <- fit$analysis
     # Settings describe what was fitted only when the fit is current.
     stem <- function(what, ext) paste0(export_stem(settings(), what), "_", rule(), ".", ext)
@@ -51,7 +50,15 @@ mod_export_server <- function(id, fit, rule, settings) {
         if (isTRUE(fit$stale())) shiny::div(class = "small text-warning mb-1", role = "status",
           fontawesome::fa("triangle-exclamation", a11y = "deco"),
           " Settings changed since the last fit, so this paragraph describes the last fit and every download is disabled. Press Fit models to update and re-enable them."),
-        shiny::p(methods_text(res(), settings(), rule())))
+        # First lines only until "Show all" is pressed (app.css .methods-clamp).
+        shiny::p(id = ns("methods_p"), class = "methods-clamp", methods_text(res(), settings(), rule())),
+        shiny::tags$button(type = "button", class = "btn btn-link btn-sm p-0",
+          `aria-controls` = ns("methods_p"), `aria-expanded` = "false",
+          onclick = paste0("var p=document.getElementById('", ns("methods_p"), "');",
+            "var o=p.classList.toggle('methods-clamp');",
+            "this.setAttribute('aria-expanded', o ? 'false' : 'true');",
+            "this.textContent = o ? 'Show all' : 'Show less';"),
+          "Show all"))
     })
 
     # Disable every download (Export tab and sidebar) while the fit is stale.

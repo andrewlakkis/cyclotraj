@@ -42,7 +42,7 @@
 .controls-row .shiny-options-group { display: flex; flex-wrap: wrap; column-gap: 1rem; }
 
 /* Heatmap tiles are clickable. */
-#overview-heatmap { cursor: pointer; }
+#summary-heatmap { cursor: pointer; }
 
 .template-table td, .template-table th { white-space: nowrap; }
 .val-item { min-width: 6rem; }
@@ -119,17 +119,20 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 .alert-info .alert-link, .alert-info a { color: var(--bs-link-color); }
 
 /* ---- Overview (R/mod_overview.R) ------------------------------------------- */
-/* One-line summary strip that replaced the four value boxes. */
-.stat-strip { border-left: 4px solid var(--bs-primary); }
-.stat-strip .stat-item { color: var(--bs-secondary-color); }
-.stat-strip .stat-num { font-size: 1.05rem; font-weight: 600; color: var(--bs-body-color); }
-.stat-strip .stat-item .fa, .stat-strip .stat-item svg { color: var(--bs-primary); }
-[data-bs-theme="dark"] .stat-strip .stat-item .fa,
-[data-bs-theme="dark"] .stat-strip .stat-item svg { color: #4FB3A9; }
-/* "Models not fitted yet" card and its Fit button. */
-.not-fitted { border-left-width: 4px !important; }
-.not-fitted .card-body { padding: 1.25rem 1.5rem; }
+/* Lead sentence, pipeline schematic and one call to action. */
+.ov-lead { font-size: 1.1rem; text-align: center; margin-bottom: .5rem; }
+/* Light frame in both themes: the SVG has a transparent background. In dark
+   mode it is off-white with a border, so it is not a bright slab. */
+.ov-hero { background: #fff; border-radius: 8px; padding: .5rem; max-width: 1200px;
+  margin: 0 auto; }
+[data-bs-theme="dark"] .ov-hero { background: #f4f4f4; border: 1px solid #5a5d60; }
+/* The figure never shrinks below a readable width; narrower panels scroll. */
+.pipeline-scroll { overflow-x: auto; }
+.pipeline-fig { display: block; width: 100%; min-width: 860px; height: auto; }
+.ov-cta { text-align: center; margin-top: 1rem; }
 .fit-main-btn { font-weight: 600; }
+/* Summary table headers that carry a definition tooltip. */
+.th-tip { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 
 /* Export settings block: wrap long lines instead of cutting them off. */
 #export-settings { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -161,5 +164,8 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
   --bs-btn-hover-border-color: #4FB3A9; --bs-btn-hover-color: #1D1F21;
   --bs-btn-active-bg: #4FB3A9; --bs-btn-active-border-color: #4FB3A9;
   --bs-btn-active-color: #1D1F21; }
-[data-bs-theme="dark"] .stat-strip { border-left-color: #4FB3A9; }
-[data-bs-theme="dark"] .not-fitted { border-color: #4FB3A9 !important; }
+
+
+/* Export: methods paragraph shows its first lines until "Show all". */
+.methods-clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3;
+  -webkit-box-orient: vertical; overflow: hidden; }

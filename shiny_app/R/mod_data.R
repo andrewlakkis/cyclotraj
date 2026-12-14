@@ -45,9 +45,8 @@ mod_data_ui <- function(id) {
         shiny::radioButtons(ns("source"), NULL, DATA_SOURCES),
         shiny::conditionalPanel(sprintf("input['%s'] == 'subject_demo'", ns("source")),
           shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
-            fontawesome::fa("flask", a11y = "deco"), " Synthetic data (not real patients): 4 arms,",
-            "6 subjects per arm, weeks 0 to 12, counts of marker-positive cells out of gated totals,",
-            "one series per subject.")),
+            fontawesome::fa("flask", a11y = "deco"),
+            " Synthetic: 4 arms, 6 subjects each, one series per subject.")),
         # The bundled examples have a fixed structure (units nested in
         # subjects), so the choice is offered only for uploads.
         shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
@@ -65,14 +64,10 @@ mod_data_ui <- function(id) {
           bslib::accordion(id = ns("map_acc"), open = FALSE,
             bslib::accordion_panel("Column mapping", value = "colmap",
               icon = fontawesome::fa("table-columns", a11y = "deco"),
-              shiny::helpText(class = "small",
-                "Pick which column maps to each field. For one series per subject",
-                "(for example marker-positive cell counts by patient) choose that data structure",
-                "above; the unit field is then not needed."),
+              shiny::helpText(class = "small", "Pick the column for each field."),
               shiny::uiOutput(ns("colmap_ui")),
               shiny::uiOutput(ns("colmap_msg"))))),
-        shiny::uiOutput(ns("guard")),
-        shiny::uiOutput(ns("fit_hint"))),
+        shiny::uiOutput(ns("guard"))),
       bslib::accordion_panel("Transform", value = "transform",
         icon = fontawesome::fa("wand-magic-sparkles", a11y = "deco"),
         shiny::conditionalPanel(gauss_js,
@@ -82,9 +77,7 @@ mod_data_ui <- function(id) {
             shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
                                 width = "100%"))),
         shiny::conditionalPanel(sprintf("!(%s)", gauss_js),
-          shiny::div(class = "small text-muted",
-            "Not used for count data: counts are modelled on the logit scale",
-            "as a proportion of the total."))),
+          shiny::div(class = "small text-muted", "Not used for count data."))),
       bslib::accordion_panel("References", value = "refs",
         icon = fontawesome::fa("crosshairs", a11y = "deco"),
         shiny::uiOutput(ns("ref_ui")),
@@ -103,8 +96,7 @@ mod_data_ui <- function(id) {
             shiny::tags$label(class = "form-check-label text-muted", `for` = ns("drop_patient_locked"),
                               "Patient random effect dropped (forced)")),
           shiny::div(class = "small text-muted mb-2",
-            "With one series per subject the subject is the only grouping level, so a",
-            "single random intercept is fitted. ", shiny::tags$b(SUBJECT_RE_LABEL), ".")),
+            "One series per subject: a single subject random intercept is fitted.")),
         shiny::conditionalPanel(gauss_js,
           shiny::tags$fieldset(class = "mb-2",
             shiny::tags$legend(class = "form-label fs-6 mb-1", "Random effects (uncorrelated)"),
@@ -473,13 +465,6 @@ mod_data_server <- function(id) {
       do.call(rbind, c(extra, list(dc)))
     })
 
-    output$fit_hint <- shiny::renderUI({
-      # The continuous example's own note already says when it fits.
-      if (source() %in% c("example", "continuous_example")) return(NULL)
-      shiny::div(class = "small text-muted mt-1",
-        "This data source is fitted only when you press Fit models.")
-    })
-
     # Everything needed to reproduce the current analysis (export module).
     settings <- shiny::reactive(list(
       source = source(),
@@ -555,8 +540,7 @@ mod_datatab_ui <- function(id) {
       bslib::card_header(fontawesome::fa("list-check", a11y = "deco"), " Design checks"),
       bslib::card_body(
         shiny::div(class = "small text-muted",
-          "Errors block the fit of their scope (a trajectory, or everything when the",
-          "scope is overall); warnings flag unstable estimates."),
+          "Errors block fitting; warnings flag unstable estimates."),
         reactable::reactableOutput(ns("design")))),
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("table", a11y = "deco"),

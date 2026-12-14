@@ -129,16 +129,17 @@ shiny::testServer(app, {
   ok(identical(a$family, "gaussian") && length(a$trajectories) == 2, "testServer: both clusters fitted")
   ok(grepl(".tt_", attr(a$trajectories$G1$continuous, "cyclotraj_re"), fixed = TRUE),
      "testServer: sidebar RE options reach the fit")
-  for (o in c("overview-heatmap", "explore-fit_cont", "explore-fit_did", "explore-emm",
-              "explore-forest", "explore-did_week", "across-forest",
+  for (o in c("overview-cta", "summary-heatmap", "explore-fit_cont", "explore-fit_did", "explore-emm",
+              "explore-forest", "explore-did_week", "across-forest", "across-caption",
               "explore-tbl_slopes_ref", "explore-tbl_did", "explore-tbl_effects", "explore-tbl_wald",
               "explore-tbl_slopes", "explore-tbl_did_all", "explore-tbl_emm", "explore-tbl_diag",
               "summary-table", "datatab-preview", "datatab-design", "export-methods")) {
     r <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(r), sprintf("gaussian: %s renders (%s)", o, if (isTRUE(r)) "ok" else r))
   }
-  ok(grepl("joint F test", output[["explore-joint_note"]]), "joint-test note names the F test")
-  ok(grepl("Gaussian", output$model_blurb), "sidebar blurb names the Gaussian models")
+  ok(grepl("joint F test", output[["explore-joint_note"]], ignore.case = TRUE), "joint-test note names the F test")
+  ok(grepl("continuous outcome", output[["fit-status"]]$html), "sidebar status names the continuous outcome")
+  ok(grepl("Explore results", output[["overview-cta"]]$html), "gaussian: Overview CTA reads Explore results")
   ok(grepl("Satterthwaite", paste(settings_lines(data$settings(), a, "holm"), collapse = " ")),
      "settings mention the F test")
   rs <- reproduce_script(data$settings())

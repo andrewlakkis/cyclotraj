@@ -1,0 +1,334 @@
+% =============================================================================
+% Web-only copy of the cyclotraj pipeline schematic, shown on the Shiny app's
+% Overview tab (www/pipeline.svg). Adapted from the paper's Figure 2.
+%
+% Simplified from the paper figure for the Overview (general, few numbers):
+% no stars, no P values and no Panel 4 results table; Panel 1's table has three
+% rows and "unit" for "clone"; no value tick labels on any axis (time ticks
+% only); Panel 2 names the model families in one small line and the
+% random-effects wording is left to the About tab;
+% the bracket reads "run separately for each trajectory".
+% All values are illustrative only (no real or private data).
+%
+% Build (from shiny_app/tools; needs pdflatex and poppler's pdftocairo):
+%   pdflatex pipeline_schematic.tex
+%   pdftocairo -svg pipeline_schematic.pdf ../www/pipeline.svg
+%   rm -f pipeline_schematic.aux pipeline_schematic.log pipeline_schematic.pdf
+% =============================================================================
+% Figure 2 (cyclotraj pipeline schematic): hand-coded vector redraw of
+% cyclotraj_schematic_nano_v6.png.
+%
+% Units: one unit = one pixel of the 3798 x 1656 target raster (y down). The
+% canvas is 16.98 cm wide, so every font size below is (just under) its size
+% when the figure is set at a 17 cm text width. All small text is >= 7 pt.
+%
+% Deliberate departures from the raster, all forced by the 7 pt floor (the
+% raster's small text is only 4.4-5.6 pt at 17 cm):
+%  * Panel 1 is ~85 px wider than the raster (its 6-column table cannot fit at 7 pt
+%    otherwise); Panel 3 is slightly narrower; gaps are 20 px.
+%  * Panels span y 99-1412 (raster 100-1394); bracket and label below.
+%    Canvas is 3798 x 1656 with no border, i.e. 16.98 cm wide.
+%  * The Panel 2 caption wraps to three lines.
+%  * Forest plot drawn at the manifest values (1.78 [1.25, 2.54], etc.),
+%    not at the raster's drifted positions; Okabe-Ito arm colours.
+\documentclass[border=0pt]{standalone}
+\usepackage[T1]{fontenc}
+\usepackage[scaled=1]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+\hyphenpenalty=10000 \exhyphenpenalty=10000
+
+% ---------- colours ----------
+\definecolor{hdrA}{HTML}{007083}\definecolor{brdA}{HTML}{0A8A9E}
+\definecolor{hdrB}{HTML}{014DB6}\definecolor{brdB}{HTML}{1F4EDC}
+\definecolor{hdrC}{HTML}{5F188C}\definecolor{hdrCl}{HTML}{5D188C}\definecolor{hdrCr}{HTML}{6E0D8E}
+\definecolor{brdC}{HTML}{8A08AE}
+\definecolor{hdrD}{HTML}{B1044C}\definecolor{brdD}{HTML}{D8075E}
+\definecolor{arrowc}{HTML}{BE0350}
+\definecolor{brack}{HTML}{5800FE}
+\definecolor{combo}{HTML}{D95F02}
+\definecolor{pdprior}{HTML}{0072B2}
+\definecolor{pdnaive}{HTML}{009E73}
+\definecolor{ctla}{HTML}{4D4D4D}
+\definecolor{tabhA}{HTML}{C3E3F1}\definecolor{tabtA}{HTML}{1A7FA0}
+\definecolor{tabhD}{HTML}{FED0DC}\definecolor{tabtD}{HTML}{F00A0A}
+\definecolor{grid}{HTML}{D9D9D9}
+\definecolor{refl}{HTML}{6E6E6E}
+\definecolor{ell}{HTML}{333333}
+\definecolor{capt}{HTML}{1A1A1A}
+
+% ---------- fonts (true sizes at 17 cm) ----------
+\newcommand\fS{\fontsize{7}{8}\fontseries{mc}\selectfont}        % small text (Helvetica Narrow)
+\newcommand\fSb{\fontsize{7}{8}\fontseries{bc}\selectfont}       % small bold narrow
+\newcommand\fSi{\fontsize{7}{8}\fontseries{mc}\itshape}          % small italic narrow
+\newcommand\fCap{\fontsize{8.2}{9}\fontseries{mc}\selectfont}  % panel captions
+\newcommand\fTitle{\fontsize{9.7}{11}\fontseries{bc}\selectfont} % panel titles
+\newcommand\fDigit{\fontsize{10.5}{11}\fontseries{b}\selectfont}  % circle digits
+\newcommand\fBr{\fontsize{10.1}{11}\fontseries{bc}\selectfont}    % bracket label
+\newcommand\fStar{\fontsize{11}{11}\fontseries{b}\selectfont}    % significance stars
+
+\def\px{0.12688pt}   % one target pixel, for line widths
+
+\begin{document}
+\begin{tikzpicture}[x=0.004476cm, y=-0.004476cm,
+  t/.style={inner sep=0pt, outer sep=0pt},
+  ax/.style={line width=3*\px, black, line cap=rect},
+  tk/.style={line width=3*\px, black},
+  spag/.style={line width=4.5*\px, opacity=0.62, line join=miter},
+  ytl/.style={t, anchor=mid, rotate=90},
+]
+\useasboundingbox (0,0) rectangle (3798,1656);
+
+% ---------- reusable pieces ----------
+% exponential-approach curve used by the raster's fitted lines:
+% f(t) = a + (b-a)(1-exp(-t/r))/(1-exp(-9/r))
+\newcommand\expc[3]{(#1)+((#2)-(#1))*(1-exp(-\x/#3))/(1-exp(-9/#3))}
+% legend key
+\newcommand\legkey[3]{\draw[#1, line width=8*\px] (#2,#3) -- ({#2+56},#3);}
+% two-line legend entry: colour, key x, label x, first-line y, line1, line2
+\newcommand\legtwo[6]{\legkey{#1}{#2}{#4+20}
+  \node[t, anchor=mid west] at (#3,#4) {\fS #5};
+  \node[t, anchor=mid west] at (#3,#4+60) {\fS #6};}
+
+% =====================================================================
+% Everything above the bracket is drawn in raster coordinates shifted up 49 px
+% =====================================================================
+\begin{scope}[shift={(0,0)}]
+
+% Panel frames: #1 x0, #2 x1, #3 header colour, #4 border colour,
+% #5 digit, #6 title, #7 title centre x, #8 circle centre x
+\newcommand\panel[8]{%
+  \draw[#4, line width=5*\px, rounded corners=5.6pt]
+     ($(#1,99)+(2.5,2.5)$) rectangle ($(#2,1412)+(-2.5,-2.5)$);
+  \begin{scope}
+    \clip[rounded corners=5.6pt] (#1,99) rectangle (#2,1412);
+    \fill[#3] (#1,99) rectangle (#2,233);
+  \end{scope}
+  \fill[white] (#8,166) circle (49);
+  \node[t, anchor=center, text=#3] at (#8,167) {\fDigit #5};
+  \node[t, anchor=base, text=white] at (#7,191) {\fTitle #6};
+}
+\panel{4}{974}{hdrA}{brdA}{1}{Input}{528}{94}
+\panel{994}{1978}{hdrB}{brdB}{2}{Fit two models}{1528}{1084}
+% Panel 3 has a faint left-to-right drift in its header bar
+\draw[brdC, line width=5*\px, rounded corners=5.6pt] (2000.5,101.5) rectangle (2832.5,1409.5);
+\begin{scope}
+  \clip[rounded corners=5.6pt] (1998,99) rectangle (2835,1412);
+  \shade[left color=hdrCl, right color=hdrCr] (1998,99) rectangle (2835,233);
+\end{scope}
+\fill[white] (2070,166) circle (49);
+\node[t, anchor=center, text=hdrC] at (2070,167) {\fDigit 3};
+\node[t, anchor=base, text=white] at (2482,191) {\fTitle Test group differences};
+\panel{2855}{3794}{hdrD}{brdD}{4}{Report}{3334}{2951}
+
+% =====================================================================
+% Panel 1: Input
+% =====================================================================
+% --- table: x 24-979; rows header 262-330, 62-px body rows, 116-px two-line row
+\fill[tabhA, rounded corners=1pt] (18,250) rectangle (956,312);
+\fill[tabhA] (18,288) rectangle (956,312);
+\foreach \y in {312,370,428,486}
+  \draw[grid, line width=2*\px] (18,\y) -- (956,\y);
+\foreach \x in {294,462,604,708,840}
+  \draw[grid, line width=2*\px] (\x,250) -- (\x,526);
+\draw[grid, line width=2*\px, rounded corners=1pt] (18,250) rectangle (956,526);
+\begin{scope}[every node/.style={t, anchor=mid, text=tabtA}]
+  \node[anchor=mid west] at (30,281) {\fSb group};
+  \node at (378,281) {\fSb subject};
+  \node at (533,281) {\fSb unit};
+  \node at (656,281) {\fSb time};
+  \node at (774,281) {\fSb count};
+  \node at (898,281) {\fSb total};
+\end{scope}
+\newcommand\prow[7]{%
+  \node[t, anchor=mid west] at (30,#1) {\fS #2};
+  \node[t, anchor=mid] at (378,#1) {\fS #3};
+  \node[t, anchor=mid] at (533,#1) {\fS #4};
+  \node[t, anchor=mid] at (656,#1) {\fS #5};
+  \node[t, anchor=mid east] at (798,#1) {\fS #6};
+  \node[t, anchor=mid] at (898,#1) {\fS #7};}
+\prow{341}{Combination}{S001}{U0412}{0}{12}{1842}
+\prow{399}{Combination}{S001}{U0412}{3}{31}{2106}
+\prow{457}{Combination}{S001}{U0412}{6}{47}{1517}
+\foreach \yy in {506}
+  \foreach \xx in {140,378,533,656,774,898}
+    \node[t, anchor=mid, text=ell] at (\xx,\yy-6) {\fS\ldots};
+
+% --- spaghetti plot (and legend) shifted up 90 px into the space the shorter
+% table frees: x(t) = 195 + 40 t, y(v) = 1030 - 100 v
+\begin{scope}[shift={(0,-90)}]
+\newcommand\spg[5]{\draw[spag, #1] (195,{1120-100*#2}) -- (315,{1120-100*#3})
+   -- (435,{1120-100*#4}) -- (555,{1120-100*#5});}
+\begin{scope}[every path/.append style={line width=3.5*\px}]
+  \spg{ctla}{0.80}{1.12}{1.80}{0.98}\spg{ctla}{0.83}{0.88}{0.88}{0.94}
+  \spg{ctla}{0.60}{0.83}{0.40}{0.59}\spg{ctla}{0.47}{0.30}{0.19}{0.52}
+  \spg{ctla}{0.10}{0.50}{0.00}{0.30}\spg{ctla}{0.76}{0.45}{0.65}{0.25}
+  \spg{ctla}{0.35}{0.20}{0.55}{0.60}\spg{ctla}{0.25}{0.60}{0.30}{0.00}
+  \spg{ctla}{0.50}{0.40}{0.10}{0.35}
+\end{scope}
+\spg{pdnaive}{0.20}{0.90}{0.20}{1.30}\spg{pdnaive}{0.65}{0.00}{0.92}{1.20}
+\spg{pdnaive}{0.10}{0.54}{0.00}{0.60}\spg{pdnaive}{0.30}{0.34}{0.80}{0.40}
+\spg{pdnaive}{0.15}{0.02}{0.25}{0.55}\spg{pdnaive}{0.45}{0.30}{0.03}{0.35}
+\spg{pdnaive}{0.12}{0.85}{0.75}{0.45}\spg{pdnaive}{0.55}{0.60}{0.40}{0.90}
+\spg{pdnaive}{0.80}{0.40}{0.00}{0.25}
+\spg{pdprior}{0.85}{0.90}{1.15}{1.75}\spg{pdprior}{0.75}{0.94}{0.89}{1.30}
+\spg{pdprior}{0.40}{0.59}{0.90}{1.05}\spg{pdprior}{0.10}{0.32}{0.20}{0.75}
+\spg{pdprior}{0.25}{0.55}{0.00}{0.45}\spg{pdprior}{0.60}{0.35}{0.72}{1.00}
+\spg{pdprior}{0.12}{0.10}{0.25}{0.30}\spg{pdprior}{0.50}{0.85}{0.50}{0.40}
+\spg{pdprior}{0.30}{0.20}{0.65}{0.55}
+\spg{combo}{0.90}{2.15}{0.90}{1.65}\spg{combo}{0.90}{1.55}{1.80}{2.60}
+\spg{combo}{0.12}{1.62}{1.55}{2.40}\spg{combo}{0.12}{1.35}{0.70}{2.03}
+\spg{combo}{0.70}{1.12}{1.42}{1.55}\spg{combo}{0.45}{0.78}{0.85}{1.20}
+\spg{combo}{0.65}{0.49}{0.61}{0.85}\spg{combo}{0.32}{0.95}{0.40}{0.95}
+\spg{combo}{0.88}{0.28}{0.16}{0.23}\spg{combo}{0.20}{0.11}{0.62}{0.15}
+\spg{combo}{0.40}{0.50}{0.25}{0.60}\spg{combo}{0.15}{0.30}{0.05}{0.40}
+\draw[ax] (186,805) -- (186,1125) -- (560,1125);
+\foreach \v in {0,1,2,3}
+  \draw[tk] (186,{1120-100*\v}) -- (175,{1120-100*\v});
+\foreach \tt in {0,3,6,9} {
+  \draw[tk] ({195+40*\tt},1125) -- ({195+40*\tt},1136);
+  \node[t, anchor=mid] at ({195+40*\tt},1164) {\fS\tt};}
+\node[t, anchor=mid] at (375,1214) {\fS time};
+\node[ytl] at (130,963) {\fS frequency (\%)};
+% --- legend
+\legkey{combo}{620}{822}
+\node[t, anchor=mid west] at (694,822) {\fS Combination};
+\legtwo{pdprior}{620}{694}{888}{anti-PD-1}{(prior ipi)}
+\legtwo{pdnaive}{620}{694}{1011}{anti-PD-1}{naive}
+\legtwo{ctla}{620}{694}{1134}{anti-CTLA-4}{(reference)}
+\end{scope}
+% --- caption
+\node[t, anchor=base, text=capt] at (489,1322) {\fCap each unit's frequency over time,};
+\node[t, anchor=base, text=capt] at (489,1386) {\fCap within subjects, by treatment group.};
+
+% =====================================================================
+% Panel 2: Fit two models
+% =====================================================================
+\begin{scope}[shift={(-25,0)}]
+\node[t, anchor=base] at (1262,352) {\fSb continuous-time};
+\node[t, anchor=base] at (1722,352) {\fSb difference-in-differences};
+% --- left: continuous time, x(t) = 1207 + 25 t, y(v) = 831 - 134.7 v
+\begin{scope}[shift={(1227,831)}, x=21*0.004476cm, y=134.7*0.004476cm]
+  \foreach \c/\a/\b in {pdnaive/0.20/0.71, ctla/0.30/1.10, pdprior/0.37/1.61, combo/0.40/2.40}
+    \draw[\c, line width=5.5*\px, line cap=round]
+      plot[domain=0:9, samples=60, smooth] (\x, {\expc{\a}{\b}{4.8}});
+\end{scope}
+\draw[ax] (1220,427) -- (1220,836) -- (1420,836);
+\foreach \v in {0,1,2,3}
+  \draw[tk] (1220,{831-134.7*\v}) -- (1209,{831-134.7*\v});
+\foreach \tt in {0,3,6,9} {
+  \draw[tk] ({1227+21*\tt},836) -- ({1227+21*\tt},847);
+  \node[t, anchor=mid] at ({1227+21*\tt},876) {\fS\tt};}
+\node[t, anchor=mid] at (1322,925) {\fS time};
+\node[ytl] at (1160,631) {\fS frequency (\%)};
+\node[t, anchor=base] at (1244,1040) {\fSi overall rate of change};
+% --- right: difference-in-differences, x(t) = 1699 + 27 t, y(v) = 730 - 410.7 v
+\draw[refl, line width=3*\px, dash pattern=on 16*\px off 8*\px] (1730,730) -- (1985,730);
+\draw[ax] (1710,421) -- (1710,836) -- (1958,836);
+\foreach \v in {0.75, 0.50, 0.25, 0.00, -0.25}
+  \draw[tk] (1710,{730-410.7*\v}) -- (1699,{730-410.7*\v});
+\foreach \tt in {0,3,6,9} {
+  \draw[tk] ({1722+25*\tt},836) -- ({1722+25*\tt},847);
+  \node[t, anchor=mid] at ({1722+25*\tt},876) {\fS\tt};}
+\node[t, anchor=mid] at (1834,925) {\fS time};
+\node[ytl] at (1650,628) {\fS change from baseline};
+\newcommand\eb[5]{% colour, x, est, lo, hi
+  \draw[#1, line width=4*\px] (#2,{730-410.7*#4}) -- (#2,{730-410.7*#5});
+  \draw[#1, line width=4*\px] ({#2-10},{730-410.7*#4}) -- ({#2+10},{730-410.7*#4});
+  \draw[#1, line width=4*\px] ({#2-10},{730-410.7*#5}) -- ({#2+10},{730-410.7*#5});
+  \fill[#1] (#2,{730-410.7*#3}) circle (10.5);}
+\eb{ctla}{1797}{0.02}{-0.02}{0.06}\eb{ctla}{1872}{0.03}{-0.01}{0.07}\eb{ctla}{1947}{0.055}{0.01}{0.10}
+\eb{pdnaive}{1797}{-0.09}{-0.15}{-0.03}\eb{pdnaive}{1872}{-0.11}{-0.17}{-0.05}\eb{pdnaive}{1947}{-0.12}{-0.18}{-0.06}
+\eb{pdprior}{1797}{0.08}{0.02}{0.15}\eb{pdprior}{1872}{0.135}{0.06}{0.20}\eb{pdprior}{1947}{0.18}{0.10}{0.25}
+\eb{combo}{1797}{0.30}{0.22}{0.37}\eb{combo}{1872}{0.44}{0.36}{0.51}\eb{combo}{1947}{0.50}{0.41}{0.58}
+\fill[combo] (1722,730) circle (10.5);
+\node[t, anchor=base] at (1740,1012) {\fSi timepoint-specific change};
+\node[t, anchor=base] at (1748,1072) {\fSi (from baseline)};
+% --- caption
+\node[t, anchor=base, text=capt] at (1511,1258) {\fCap two mixed models: time as a line};
+\node[t, anchor=base, text=capt] at (1511,1322) {\fCap and time by week};
+\node[t, anchor=base, text=capt] at (1511,1386) {\fS (binomial GLMM or Gaussian LMM).};
+\end{scope}
+
+% =====================================================================
+% Panel 3: Test group differences, x(OR) = 2506 + 100 log2(OR)
+% =====================================================================
+\begin{scope}[shift={(-12,0)}]
+\node[t, anchor=mid] at (2512,352) {\fS no effect};
+\draw[refl, line width=3*\px, dash pattern=on 16*\px off 12*\px] (2512,406) -- (2512,879);
+\draw[ax] (2320,458) -- (2320,879) -- (2706,879);
+\foreach \o in {0.25, 0.5, 1, 2, 4}
+  \draw[tk] ({2512+96*log2(\o)},879) -- ({2512+96*log2(\o)},890);
+\node[t, anchor=mid] at (2516,935) {\fS effect vs reference};
+\newcommand\frow[5]{% colour, y, est, lo, hi
+  \draw[#1, line width=5*\px] ({2512+96*log2(#4)},#2) -- ({2512+96*log2(#5)},#2);
+  \draw[#1, line width=5*\px] ({2512+96*log2(#4)},{#2-13}) -- ({2512+96*log2(#4)},{#2+13});
+  \draw[#1, line width=5*\px] ({2512+96*log2(#5)},{#2-13}) -- ({2512+96*log2(#5)},{#2+13});
+  \fill[#1] ({2512+96*log2(#3)},#2) circle (15);}
+\frow{combo}{515}{1.78}{1.25}{2.54}
+\frow{pdprior}{643}{1.18}{0.82}{1.69}
+\frow{pdnaive}{790}{0.62}{0.43}{0.90}
+\node[t, anchor=mid west] at (2045,511) {\fS Combination};
+\node[t, anchor=mid west] at (2045,614) {\fS anti-PD-1};
+\node[t, anchor=mid west] at (2045,674) {\fS (prior ipi)};
+\node[t, anchor=mid west] at (2045,760) {\fS anti-PD-1};
+\node[t, anchor=mid west] at (2045,820) {\fS naive};
+\node[t, anchor=base, text=capt] at (2429,1322) {\fCap effects vs reference,};
+\node[t, anchor=base, text=capt] at (2429,1386) {\fCap 95\% CI.};
+\end{scope}
+
+% =====================================================================
+% Panel 4: Report
+% =====================================================================
+% Plot and legend shifted up 180 px into the space the removed table used.
+\begin{scope}[shift={(0,-180)}]
+% --- fitted curves with 95% bands: x(t) = 3048 + 40 t, y(v) = 1124 - 146 v
+\begin{scope}[shift={(3069,1124)}, x=38*0.004476cm, y=146*0.004476cm]
+  % colour / start / end / rate / band half-width at t=0 / at t=9
+  \foreach \c/\a/\b/\r/\wa/\wb in {combo/0.40/2.25/4.6/0.045/0.25, pdprior/0.37/1.48/5.0/0.04/0.185,
+                                     ctla/0.32/0.92/6.5/0.04/0.15, pdnaive/0.22/0.47/4.5/0.04/0.16}
+    \fill[\c, fill opacity=0.25]
+      plot[domain=0:9, samples=50] (\x, {\expc{\a}{\b}{\r} - (\wa+(\wb-\wa)*\x/9)})
+      -- plot[domain=9:0, samples=50] (\x, {\expc{\a}{\b}{\r} + (\wa+(\wb-\wa)*\x/9)}) -- cycle;
+  \foreach \c/\a/\b/\r in {pdnaive/0.22/0.47/4.5, ctla/0.32/0.92/6.5, pdprior/0.37/1.48/5.0, combo/0.40/2.25/4.6}
+    \draw[\c, line width=4.5*\px, line cap=round]
+      plot[domain=0:9, samples=60, smooth] (\x, {\expc{\a}{\b}{\r}});
+\end{scope}
+\draw[ax] (3063,684) -- (3063,1131) -- (3420,1131);
+\foreach \v in {0,1,2,3}
+  \draw[tk] (3063,{1124-146*\v}) -- (3052,{1124-146*\v});
+\foreach \tt in {0,3,6,9} {
+  \draw[tk] ({3069+38*\tt},1131) -- ({3069+38*\tt},1142);
+  \node[t, anchor=mid] at ({3069+38*\tt},1170) {\fS\tt};}
+\node[t, anchor=mid] at (3240,1218) {\fS time};
+\node[ytl] at (3003,905) {\fS frequency (\%)};
+\legkey{combo}{3436}{760}
+\node[t, anchor=mid west] at (3506,760) {\fS Combination};
+\legtwo{pdprior}{3436}{3506}{836}{anti-PD-1}{(prior ipi)}
+\legtwo{pdnaive}{3436}{3506}{972}{anti-PD-1}{naive}
+\legtwo{ctla}{3436}{3506}{1108}{anti-CTLA-4}{(reference)}
+\end{scope}
+\node[t, anchor=base, text=capt] at (3324,1322) {\fCap fitted curves, effects};
+\node[t, anchor=base, text=capt] at (3324,1386) {\fCap and tables.};
+
+% =====================================================================
+% Inter-panel arrows, on top of the borders (gap centres 1009, 2013, 2845)
+% =====================================================================
+\foreach \gc in {984,1988,2845}
+  \fill[arrowc, rounded corners=0.4pt] ({\gc-31},{729-15.5}) -- (\gc,{729-15.5}) -- (\gc,697)
+     -- ({\gc+31},729) -- (\gc,761) -- (\gc,{729+15.5}) -- ({\gc-31},{729+15.5}) -- cycle;
+\end{scope}
+
+% =====================================================================
+% Bracket under Panels 2-3 and its label
+% =====================================================================
+\draw[brack, line width=10*\px, line cap=round, line join=round]
+  (1056,1434) .. controls (1056,1462) and (1070,1476) .. (1098,1476) -- (1871,1476)
+  .. controls (1903,1476) and (1915,1490) .. (1915,1518)
+  .. controls (1915,1490) and (1927,1476) .. (1959,1476) -- (2733,1476)
+  .. controls (2761,1476) and (2775,1462) .. (2775,1434);
+\node[t, anchor=base, text=brack] at (1915,1600) {\fBr run separately for each trajectory};
+
+\end{tikzpicture}
+\end{document}

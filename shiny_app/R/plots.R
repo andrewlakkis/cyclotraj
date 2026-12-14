@@ -60,7 +60,7 @@ scale_y_freq <- function(log_y = FALSE) {
                                                      scientific = FALSE, trim = TRUE))
 }
 
-# ---- Overview heatmap: omnibus test per trajectory x arm ---------------------
+# ---- Summary-table heatmap: omnibus test per trajectory x arm ----------------
 # test = "int" (cyclotraj joint Wald, interaction terms only) or "pkg"
 # (also includes the week-0 difference). Significance outline follows the rule: Holm across the
 # arms within each trajectory x model, or unadjusted.
@@ -87,9 +87,8 @@ heatmap_df <- function(res, model = "continuous", test = "int", rule = "holm") {
   om$arm_lab <- factor(arm_label(om$treatment),
                        levels = unique(arm_label(arms)))
   om$trajectory <- factor(om$trajectory, levels = rev(natural_order(om$trajectory)))
-  om$lab <- sprintf("%s P %s\ndf %s%s", om$glyph,
+  om$lab <- sprintf("%s P %s%s", om$glyph,
                     ifelse(fmt_p(om$p) == "< 0.001", "< 0.001", paste("=", fmt_p(om$p))),
-                    ifelse(is.na(om$df), "NA", om$df),
                     ifelse(om$sig, " *", ""))
   om
 }
@@ -111,16 +110,12 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
   ref <- levels(res$data$treatment)[1]
   gauss <- is_gaussian(res)
-  # Short subtitle matching the Overview test labels; each tile prints its df.
+  # Short subtitle naming the test; tiles print the unadjusted P only.
   test_txt <- sprintf(if (test == "int") "Change over time only: joint %s test of the interaction terms"
                       else "Level and shape: joint %s test adding the reference-week difference",
                       if (gauss) "F" else "Wald")
-  dir_txt <- if (gauss) sprintf("direction of the slope effect (%s) vs reference",
-                                tolower(eff_label(res_scale(res), "slope")))
-             else "direction of the slope odds ratio vs reference"
   model_txt <- if (model == "did") "Difference-in-differences model" else "Continuous-time model"
-  sig_txt <- if (rule == "raw") "unadjusted P < 0.05" else
-    "Holm P < 0.05 across arms within trajectory"
+  sig_txt <- if (rule == "raw") "P < 0.05" else "Holm P < 0.05"
   lo <- if (dark) "#25302F" else "#EAF2F1"
   hi <- if (dark) "#5CC8BA" else .teal
   strong_txt <- if (dark) "#0E1414" else "white"
@@ -135,10 +130,8 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
                                  name = "stronger evidence\n(-log10 P)") +
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,
                   title = model_txt, subtitle = test_txt,
-                  caption = sprintf(paste0(
-                    "%s / %s: %s.\n",
-                    "Outlined, *: %s.\nPrinted P values are unadjusted. Click a tile to open that trajectory."),
-                    GLYPH_UP, GLYPH_DOWN, dir_txt, sig_txt)) +
+                  caption = sprintf("%s higher / %s lower than reference.  Outlined, *: %s.",
+                                    GLYPH_UP, GLYPH_DOWN, sig_txt)) +
     theme_cyclo(12, dark) +
     ggplot2::theme(legend.position = "right",
                    plot.caption = ggplot2::element_text(hjust = 0, colour = muted_col(dark)),
@@ -201,7 +194,6 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
   }
   pal <- arm_palette(levs, dark)
   lt <- if (is_cont) "solid" else "dashed"
-  model_word <- if (is_cont) "solid line" else "dashed line, a point per week"
   p <- ggplot2::ggplot() +
     ggplot2::geom_line(data = obs,
       ggplot2::aes(.data$timepoint_num, .data$perc, group = .data$clone_id),
@@ -220,8 +212,8 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     ggplot2::scale_x_continuous(breaks = fit_x_breaks(obs$timepoint_num, sub_data)) +
     scale_y_freq(log_y) +
     ggplot2::labs(title = title,
-      subtitle = sprintf("Model fit (%s), pointwise 95%% CI\nReference %s, week %s",
-                         model_word, arm_label(ref), levels(sub_data$timepoint_cat)[1]),
+      subtitle = sprintf("Pointwise 95%% CI; reference %s, week %s",
+                         arm_label(ref), levels(sub_data$timepoint_cat)[1]),
       caption = if (isTRUE(log_y)) sprintf("Log scale; zero values drawn at %s%%.",
                                           format(signif(fl, 2))) else NULL,
       x = "Time (weeks)", y = ylab) +

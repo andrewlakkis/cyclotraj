@@ -212,11 +212,8 @@ omni_df_text <- function(res, test = "int") {
 # Note shown wherever the cyclotraj joint Wald test appears; the df are read
 # from the fitted analysis (they depend on the number of timepoints).
 joint_wald_note <- function(res = NULL) paste0(
-  "The cyclotraj joint Wald test uses each arm's treatment-by-time interaction ",
-  "terms, so it asks whether an arm changes differently over time: ",
-  omni_df_text(res, "int"), ". A version that also includes the ",
-  "reference-week difference (level and shape, ", omni_df_text(res, "pkg"),
-  ") is shown for comparison.")
+  "Joint Wald test of each arm's treatment-by-time terms (",
+  omni_df_text(res, "int"), "); level and shape adds the reference-week difference.")
 
 PATIENT_RE_NOTE <- paste(
   "Patient random effect estimated at about 0; with treatment assigned per",
@@ -286,17 +283,11 @@ se_label <- function(scale) switch(scale %|0|% "odds_ratio",
   odds_ratio = "SE (log odds)", ratio = "SE (log scale)", difference = "SE")
 stat_name <- function(family) if (identical(family, "gaussian")) "t" else "z"
 omni_stat_label <- function(family) if (identical(family, "gaussian")) "F" else "Chi-square"
-omni_test_name <- function(family)
-  if (identical(family, "gaussian")) "joint F test (Satterthwaite)" else "joint Wald test"
-
 # Joint-test note for the active family.
 joint_note <- function(family = "binomial", res = NULL) {
   if (!identical(family, "gaussian")) return(joint_wald_note(res))
-  paste("The cyclotraj joint F test (Satterthwaite denominator df) uses each arm's",
-        "treatment-by-time interaction terms, so it asks whether an arm changes",
-        "differently over time: df = 1 (continuous) / the number of post-reference",
-        "timepoints (DiD). A version that also includes the reference-week difference",
-        "(level and shape) is shown for comparison.")
+  paste("Joint F test (Satterthwaite) of each arm's treatment-by-time terms;",
+        "level and shape adds the reference-week difference.")
 }
 
 # Outcome name and transform recorded on a prepared data set.

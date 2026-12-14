@@ -38,21 +38,22 @@ verdict_chips <- function(tags, ref, rule) {
       arm_label(a), ": ", tags$tag[i], " ",
       fontawesome::fa(if (identical(tags$direction[i], "down")) "arrow-down" else "arrow-up",
                       fill = "#fff", a11y = "sem",
-                      title = if (identical(tags$direction[i], "down")) "lower" else "higher"),
-      sprintf(" (%s)", rule_txt))
+                      title = if (identical(tags$direction[i], "down")) "lower" else "higher"))
   })
   shiny::tagList(
     shiny::tags$b(sprintf("Differs from %s (%s P < 0.05):", arm_label(ref), rule_txt)),
     shiny::br(), chips)
 }
 
-# Badge shown when any fit of the trajectory has a near-zero patient variance.
+# Badge shown when any fit of the trajectory has a near-zero patient variance:
+# a short label, with the full note in an info tooltip.
 patient_re_badge <- function(dg) {
   if (is.null(dg) || !nrow(dg)) return(NULL)
   if (!any(dg$singular %in% TRUE | dg$patient_sd_zero %in% TRUE)) return(NULL)
   shiny::span(class = "badge text-bg-warning text-wrap text-start",
               style = "font-size:0.8rem;font-weight:500;",
-              fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", PATIENT_RE_NOTE)
+              fontawesome::fa("triangle-exclamation", a11y = "deco"),
+              " Subject variance about 0 (see Diagnostics)", info_tip(PATIENT_RE_NOTE))
 }
 
 # Info icon with a one-sentence tooltip; keyboard focusable, labelled for
@@ -81,14 +82,14 @@ controls_row <- function(...) {
 
 TIPS <- list(
   sig_rule = "Holm adjusts P values within each model and trajectory; Unadjusted uses raw P values.",
-  omnibus = "Change over time only is the cyclotraj joint test on each arm's treatment-by-time terms (Wald chi-square for counts, Satterthwaite F for continuous outcomes): df 1 in the continuous-time model and one per post-reference week in difference-in-differences (3 with weeks 0, 3, 6, 9). Level and shape also includes the reference-week difference, adding one df per arm (2 / 4).",
+  omnibus = "Joint test of an arm's treatment-by-time terms versus the reference.",
   sensitivity = "Refits every model without the patient random intercept, to check whether conclusions depend on it.",
   structure = "Choose nested when many units (such as clones) are tracked within each subject, or one series per subject when each subject has a single measurement series.",
   ref_week = "The difference-in-differences model measures change from this timepoint, so its effects read week t versus this week.",
   fits = "Model-based frequency of a typical unit over time in each arm, from both models, with 95% confidence bands.",
   effects = "How much faster each arm changes than the reference arm, overall (slope) and at each week (difference-in-differences).",
   tables = "Every numeric result for this trajectory, with a CSV download of the table shown.",
-  diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this trajectory.",
+  diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this trajectory. Converged is recomputed: a 'boundary (singular) fit' message alone is not a convergence failure.",
   figure3 = "A two-row publication-style figure (fitted trajectories over a significance grid) rebuilt from the current fit."
 )
 
@@ -105,14 +106,11 @@ about_panel <- function() {
     shiny::h5("Models"),
     shiny::p("Within each trajectory (or the whole dataset when there is no trajectory",
       "column) the app fits two binomial generalized linear mixed models with a logit",
-      "link. The response is the count out of the sample total, so samples sequenced",
+      "link (or linear mixed models for continuous outcomes). The response is the count out of the sample total, so samples sequenced",
       "more deeply carry more weight."),
-    shiny::p(shiny::tags$b("Random effects."), "With units nested in subjects (the",
-      "bundled example: units within subjects) each model has random intercepts for",
-      "unit and for subject. With one series per subject (for example a flow",
-      "cytometry proportion by patient)",
-      "there is no unit level and a single subject random intercept is fitted. The",
-      "sidebar sensitivity switch refits the nested models without the subject term."),
+    shiny::p(shiny::tags$b("Random effects."), "With units nested in subjects, each model",
+      "has random intercepts for unit and for subject; with one series per subject, only a",
+      "subject intercept is fitted."),
     shiny::p(shiny::tags$b("Continuous-time model:"), "time is numeric; the treatment by",
       "time interaction is each arm's odds ratio per week relative to the reference arm."),
     shiny::p(shiny::tags$b("Difference-in-differences model:"), "time is a factor; the",
@@ -130,21 +128,17 @@ about_panel <- function() {
       "and 9 difference-in-differences terms per trajectory).",
       "The sidebar can switch to unadjusted P values. Tables of all pairwise contrasts",
       "keep the Tukey adjustment from emmeans and say so in their headers."),
-    shiny::p(shiny::tags$b("Joint Wald test."), "The omnibus test in the cyclotraj",
-      "package uses each arm's treatment-by-time interaction terms, so it asks whether",
-      "an arm changes differently over time than the reference, with df 1 (continuous)",
-      "and 3 (difference-in-differences) on the example. The app also shows a version",
-      "that adds the reference-week treatment difference (df 2 and 4), which tests",
-      "level and shape together, as a toggle. The package version is shown by default",
-      "and labelled."),
+    shiny::p(shiny::tags$b("Joint Wald test."), "The omnibus test asks whether an arm",
+      "changes differently over time than the reference, using its treatment-by-time interaction terms",
+      "(df 1 continuous, 3 difference-in-differences on the example). The Explore tables",
+      "also give a level-and-shape version that adds the reference-week difference (df 2 and 4)."),
     shiny::p(shiny::tags$b("Fitted curves."), "Curves and marginal means describe a typical",
-      "unit, with every random effect set to 0, and carry pointwise 95% confidence",
-      "intervals. They are not averages over units, which would be higher because the",
-      "logit scale is non-linear."),
+      "unit (random effects set to 0), with pointwise 95% confidence intervals."),
     shiny::h5("Continuous outcomes"),
     shiny::p("Choosing 'Continuous measurement (Gaussian)' as the outcome type (or the",
-      "synthetic continuous example) fits the same two models as linear mixed models:",
-      GAUSSIAN_METHODS_TEXT, "Optional uncorrelated random slopes for unit and subject",
+      "synthetic continuous example) fits the same two models as linear mixed models,",
+      "fitted by REML with Satterthwaite degrees of freedom; on the log scale, effects are",
+      "ratios of geometric means. Optional uncorrelated random slopes for unit and subject",
       "and a subject-level random treatment-by-time term can be added in the sidebar.",
       "The Summary figure and the percentage guard apply to counts only and are hidden."),
     shiny::h5("Limitations"),

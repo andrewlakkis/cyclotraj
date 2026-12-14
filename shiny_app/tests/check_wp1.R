@@ -120,17 +120,16 @@ shiny::testServer(app, {
             "explore-fit_cont", "explore-fit_did", "explore-forest", "explore-emm",
             "explore-tbl_wald", "explore-tbl_slopes", "explore-tbl_did", "explore-tbl_did_all",
             "explore-tbl_emm", "explore-tbl_diag", "explore-fit_warnings",
-            "overview-failed", "overview-vb_patients", "overview-vb_clones", "overview-vb_traj",
-            "overview-vb_arms", "overview-heatmap", "overview-note",
-            "across-arm_ui", "across-forest", "across-note", "datatab-design", "datatab-preview",
+            "overview-failed", "overview-cta", "summary-heatmap",
+            "across-arm_ui", "across-forest", "across-caption", "datatab-design", "datatab-preview",
             "fit-status")
   for (o in outs) {
     v <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(v), sprintf("output %s renders (%s)", o, if (isTRUE(v)) "ok" else v))
   }
   for (r in c("raw", "holm")) {
-    session$setInputs(sig_rule = r, `overview-hm_test` = "int", `overview-hm_model` = "did")
-    ok(isTRUE(tryCatch({ output[["overview-heatmap"]]; output[["explore-forest"]]; TRUE },
+    session$setInputs(sig_rule = r, `summary-hm_model` = "did")
+    ok(isTRUE(tryCatch({ output[["summary-heatmap"]]; output[["explore-forest"]]; TRUE },
                        error = function(e) FALSE)), paste("rule", r, "and toggles render"))
   }
   session$setInputs(`explore-traj` = "Traj 99")
@@ -161,7 +160,7 @@ shiny::testServer(app, {
   session$setInputs(`data-fit` = 1)
   r_up <- analysis()
   ok(identical(names(r_up$trajectories), "all") && fit_count() == n1 + 1, "upload: Fit models fits once")
-  ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["overview-heatmap"]]; TRUE },
+  ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["summary-heatmap"]]; TRUE },
                      error = function(e) FALSE)), "upload outputs render")
   ## duplicate mapping is a blocking, plain-language error
   session$setInputs(`data-c_total` = "count")

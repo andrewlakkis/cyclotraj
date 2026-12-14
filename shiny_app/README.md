@@ -50,16 +50,14 @@ Those app-side functions are the ones the tests in `tests/` check, and `reproduc
 
 In navigation order:
 
-1. **Overview**: a one-line strip counting subjects, units (hidden for one series per
-   subject), trajectories and arms, then a heatmap of omnibus Wald tests (trajectory by
-   arm) beside a "Reading this" note (stacked below 1400px). Toggles choose the model
-   (continuous-time or difference-in-differences) and the test: **Change over time
-   only** (the default) or **Level and shape (adds the reference-week difference)**; the
-   degrees of freedom are read from the fitted tests. Click a tile to open that
-   trajectory in Explore. With "Upload file" selected and no file yet, Overview shows an
-   empty-state card that explains the format and offers a template. Before the first fit
-   it shows a "Models not fitted yet" card with its own **Fit models** button, and after
-   a settings change a warning with a **Refit models** button.
+1. **Overview**: what the pipeline does, and no results (so no P values): one lead
+   sentence, the pipeline schematic (`www/pipeline.svg`, built from
+   `tools/pipeline_schematic.tex`) and one button chosen by state:
+   **Explore the example** or **Explore results** once fitted (opens Explore), a
+   "Fitting the example..." status while the example fits, or **Fit models** before the
+   first fit of another source. With "Upload file" selected and no file yet, Overview
+   shows an empty-state card with the expected columns and a template download; after a
+   settings change, a warning with a **Refit models** button.
 2. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
@@ -76,8 +74,12 @@ In navigation order:
      and the design check for the trajectory.
 4. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
    every trajectory, with agreement tags.
-5. **Summary table**: one row per trajectory (pattern, unit counts, and per arm the slope
-   odds ratio with its interval, P value and agreement tag); CSV, XLSX or LaTeX tabular.
+5. **Summary table**: a heatmap of omnibus tests (trajectory by arm; change over time
+   only, the package's `joint_wald()`), with a model toggle (continuous-time or
+   difference-in-differences) and PNG download; click a tile to open that trajectory in
+   Explore. Below it, one row per trajectory (pattern, unit counts, and per arm the slope
+   odds ratio with its interval, P value, agreement tag and the change-over-time omnibus
+   P value); CSV, XLSX or LaTeX tabular, which also carry the level-and-shape omnibus P.
 6. **Data**: the validation summary, design checks and the prepared data.
 7. **Export**: a ZIP bundle, an XLSX workbook, `reproduce.R` and a methods paragraph.
 8. **About**: the models, the inference and the limitations.
@@ -122,7 +124,7 @@ upload. The empty-state card has a **Download template CSV** button: rows from t
 bundled synthetic example (nested data), or from the synthetic subject-level demo when
 "One series per subject" is selected. A validation summary (rows, units, subjects,
 timepoints, arms, trajectories, rows dropped as excluded labels, and any warnings or
-errors) appears on the Overview before the first fit and on the Data tab.
+errors) appears on the Data tab.
 
 **Reference arm and baseline.** The sidebar's References section sets the reference arm (every effect is
 relative to it) and the reference week (the difference-in-differences model measures
@@ -175,10 +177,10 @@ so. Confidence intervals are unadjusted 95% Wald intervals.
 `cyclotraj::joint_wald()` tests each arm's treatment-by-time interaction terms by
 default, so it asks whether an arm changes differently over time, with df 1
 (continuous-time) and 3 (difference-in-differences) on the example. The app shows that
-test by default as **Change over time only**, and offers **Level and shape**
-(`joint_wald(include_baseline = TRUE)`, which also includes the reference-week treatment
-difference; df 2 and 4) as a toggle. Notes, captions and table headers use the same two
-labels.
+test as **Change over time only** (the Summary-table heatmap and table). **Level and
+shape** (`joint_wald(include_baseline = TRUE)`, which also includes the reference-week
+treatment difference; df 2 and 4) appears as a second column group in Explore > Tables
+and in the downloaded tables. Captions and table headers use the same two labels.
 
 ## Session timeout
 
@@ -221,7 +223,7 @@ Run from the repository root:
 ```sh
 Rscript shiny_app/tests/check_wp1.R   # statistics, robustness, cache, server outputs
 Rscript shiny_app/tests/check_wp2.R   # Summary figure, summary, subject-level data, export, reproduce.R
-Rscript shiny_app/tests/check_wp3.R   # dark mode, alt text, template, onboarding, heatmap click
+Rscript shiny_app/tests/check_wp3.R   # dark mode, alt text, template, onboarding, heatmap click, Overview page
 Rscript shiny_app/tests/check_wp4.R   # arm order, legends, chip contrast, wording, stale exports
 Rscript shiny_app/tests/check_wp5.R   # Gaussian path: upload, fit, tables, plots, export
 bash shiny_app/tests/boot_check.sh    # boots the app, checks HTTP 200, lang="en", tab order
@@ -245,10 +247,11 @@ group simulated with no treatment effect has no significant effect).
   per sidebar block or tab.
 - `www/`: `app.css` (layout and accessibility rules), `idle.js` (session timeout),
   `export.js`, `loading.js` and `plot_size.js` (download, loading and plot-size helpers),
-  `overview.js` (the Overview Fit/Refit buttons and the automatic-refit notice),
-  icons.
+  `overview.js` (the Overview Fit/Refit buttons and focus after a fit),
+  `pipeline.svg` (the Overview schematic), icons.
 - `data/`: the precomputed example fit and the synthetic subject-level demo.
-- `tools/`: scripts that regenerate those two files.
+- `tools/`: scripts that regenerate those two files, and `pipeline_schematic.tex`, the
+  source of `www/pipeline.svg` (build commands in its header).
 - `tests/`: the checks above.
 
 ## Limitations

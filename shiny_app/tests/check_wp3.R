@@ -124,21 +124,23 @@ shiny::testServer(app, {
   v <- data$validation()
   ok(!is.null(v) && v$rows == nrow(up) && v$arms == 4 && v$units == length(unique(up$unit)),
      "validation summary counts rows, units and arms")
-  vh <- output[["overview-validation"]]$html
-  ok(grepl("Validation summary", vh) && grepl("Rows dropped", vh), "validation card renders before the fit")
-  ok(grepl("Validation summary", output[["datatab-validation"]]$html), "validation card on the Data tab")
+  vh <- output[["datatab-validation"]]$html
+  ok(grepl("Validation summary", vh) && grepl("Rows dropped", vh), "validation card on the Data tab before the fit")
+  ok(grepl("Fit models", output[["overview-cta"]]$html) &&
+     grepl("Check columns in the Data tab", output[["overview-cta"]]$html),
+     "upload, not fitted: Overview CTA is Fit models with the Data tab hint")
 
   ## back to the example, dark mode
   session$setInputs(`data-source` = "example", dark_mode = "dark")
   ok(isTRUE(dark()), "server reads input$dark_mode")
-  for (o in c("overview-heatmap", "explore-fit_cont", "explore-fit_did", "explore-emm",
+  for (o in c("summary-heatmap", "explore-fit_cont", "explore-fit_did", "explore-emm",
               "explore-forest", "explore-did_week", "across-forest", "figure3-plot",
               "explore-tbl_slopes_ref", "explore-tbl_did", "explore-tbl_effects", "explore-tbl_wald",
               "explore-tbl_design", "explore-fit_warnings", "summary-table", "datatab-design")) {
     r <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(r), sprintf("dark: %s renders (%s)", o, if (isTRUE(r)) "ok" else r))
   }
-  hm <- output[["overview-heatmap"]]
+  hm <- output[["summary-heatmap"]]
   ok(is.character(hm$alt) && nchar(hm$alt) > 20 && !has_dash(hm$alt), paste("heatmap alt:", hm$alt))
   ok(nchar(output[["explore-forest"]]$alt) > 20, "Explore forest has alt text")
   session$setInputs(`explore-log_y` = TRUE)
@@ -146,17 +148,42 @@ shiny::testServer(app, {
                      error = function(e) FALSE)), "log-scale y renders")
 
   ## heatmap click on the Traj 3 tile
-  d <- heatmap_df(analysis(), "continuous", "pkg", "holm")
+  d <- heatmap_df(analysis(), "continuous", "int", "holm")
   yi <- match("Traj 3", levels(d$trajectory))
-  session$setInputs(`overview-hm_click` = list(x = 1, y = yi))
+  session$setInputs(`summary-hm_click` = list(x = 1, y = yi))
   ok(identical(explore$traj(), "Traj 3"), "heatmap click on Traj 3 selects Traj 3 in Explore")
-  ok(identical(overview$jump()$trajectory, "Traj 3"), "heatmap click sets the jump request")
-  session$setInputs(`overview-hm_click` = list(x = 1, y = 99))
+  ok(identical(summary_tab$jump()$trajectory, "Traj 3"), "heatmap click sets the jump request")
+  session$setInputs(`summary-hm_click` = list(x = 1, y = 99))
   ok(identical(explore$traj(), "Traj 3"), "click outside the tiles changes nothing")
   session$setInputs(dark_mode = "light")
-  ok(isTRUE(tryCatch({ output[["overview-heatmap"]]; TRUE }, error = function(e) FALSE)),
+  ok(isTRUE(tryCatch({ output[["summary-heatmap"]]; TRUE }, error = function(e) FALSE)),
      "light mode renders again")
+
+  ## Overview: example fitted -> one CTA that opens Explore
+  cta <- output[["overview-cta"]]$html
+  ok(grepl("Explore the example", cta) && !grepl("P = |p = |p < ", cta), "example: Overview CTA reads Explore the example")
+  ok(is.null(overview$go()) || identical(as.integer(overview$go()), 0L), "Explore button not pressed yet")
+  session$setInputs(`overview-go_explore` = 1)
+  ok(!is.null(overview$go()) && as.integer(overview$go()) == 1L, "pressing the CTA sets overview$go()")
 })
+
+## ---- Overview page: pipeline schematic only, no results --------------------------------
+ok(file.exists("shiny_app/www/pipeline.svg") && file.size("shiny_app/www/pipeline.svg") > 10000,
+   "pipeline schematic www/pipeline.svg exists")
+ok(file.exists("shiny_app/tools/pipeline_schematic.tex"), "schematic source tools/pipeline_schematic.tex exists")
+sch <- readLines("shiny_app/tools/pipeline_schematic.tex", warn = FALSE)
+ok(!any(grepl("\\fSb p\\}|fStar \\*", sch)) && any(grepl("binomial GLMM or Gaussian LMM", sch)),
+   "web schematic: no P column or stars; panel 2 names both model families")
+ov_html <- as.character(mod_overview_ui("overview"))
+ok(grepl('src="pipeline.svg"', ov_html, fixed = TRUE) && grepl('alt="Pipeline in four steps', ov_html, fixed = TRUE),
+   "Overview UI shows the schematic with alt text")
+ok(!grepl("Reading this|Omnibus test", ov_html), "Overview UI has no 'Reading this' panel or omnibus toggle")
+ok(!grepl("ov-step", ov_html), "Overview UI has no numbered step row (the schematic is numbered)")
+ok(any(grepl("run separately for each trajectory", sch, fixed = TRUE)) &&
+   !any(grepl("each group (or trajectory)", sch, fixed = TRUE)),
+   "schematic bracket says trajectory, not group")
+ok(!grepl("P = |p = |p < ", ov_html), "Overview UI shows no P values")
+ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD)), "Overview text has no em/en dashes")
 
 ## ---- house style ----------------------------------------------------------------------
 files <- list.files("shiny_app", recursive = TRUE, full.names = TRUE,

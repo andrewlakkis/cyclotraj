@@ -221,14 +221,11 @@ If `cyclotraj` is not installed, the app loads the package source in `../cyclotr
 with `pkgload::load_all()`, so it runs from a fresh clone. The synthetic example's fit is
 precomputed (`shiny_app/data/example_fit.rds`), so the first load runs no model fits.
 
-![Overview tab: one-line data summary, the cross-group omnibus-test heatmap and the reading note, with the sectioned settings sidebar](docs/img/app-overview.png)
+![Overview tab: the pipeline schematic with three steps and an Explore button, beside the sectioned settings sidebar](docs/img/app-overview.png)
 
-The overview answers "which arms moved which groups" in one grid: each cell is an
-omnibus Wald test of one arm against the reference, shaded by significance, with toggles
-for the time encoding and for the test: **change over time only** (the package's
-`joint_wald()` on the interaction terms, the default) or **level and shape** (which also
-includes the reference-week difference). A one-line strip above it counts the subjects,
-units, trajectories and arms. Clicking a cell opens that group in the Explore tab.
+The Overview shows what the pipeline does, not its results: one sentence, the pipeline
+schematic (input, two models, tests against the reference, report), three steps and a
+single button that opens the results (or fits the models first).
 
 ![Summary figure: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-summary-figure.png)
 
@@ -242,8 +239,10 @@ significance and model-agreement tags.
 Tabs, in order: **Overview**; **Summary figure** (PNG/PDF download); **Explore a
 trajectory** (both model fits with 95% bands, the arm-versus-reference forest, every
 results table with CSV download, and diagnostics); **Across trajectories** (one arm's
-slope effect in every group); **Summary table** (one row per group, as CSV, XLSX or a
-LaTeX tabular); **Data** (validation summary, design checks, prepared rows); **Export**
+slope effect in every group); **Summary table** (a heatmap of omnibus Wald tests, one
+arm against the reference per cell, with a continuous-time or difference-in-differences
+toggle, where clicking a cell opens that group in Explore; then one row per group, as
+CSV, XLSX or a LaTeX tabular); **Data** (validation summary, design checks, prepared rows); **Export**
 (a ZIP of all tables and figures, an XLSX workbook, a methods paragraph and a
 self-contained `reproduce.R` that refits the analysis from the data file with the
 app's settings); and **About**.

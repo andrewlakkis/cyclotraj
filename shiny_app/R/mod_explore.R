@@ -30,15 +30,9 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Fits", TIPS$fits), value = "fits",
         icon = fontawesome::fa("chart-area"),
         how_to_read(
-          shiny::p("Each panel shows one arm. Thin lines are the observed series of",
-            "individual units; the coloured line and band are the model fit for a",
-            "typical unit (random effects at 0) with a pointwise 95% confidence band."),
-          shiny::p("The continuous-time fit (solid line) assumes a constant rate of change",
-            "on the model scale (log odds for counts; the outcome or its log for continuous",
-            "measurements). The difference-in-differences fit (dashed line, a point",
-            "per week) estimates each week separately, so it can show spikes and dips.",
-            "When the two agree, the trend is steady; when they differ, the dynamics are",
-            "not linear. The marginal means put every arm on one chart.")),
+          shiny::p("Thin lines are observed units; the coloured line and band are the fit",
+            "for a typical unit, solid for continuous-time and dashed for",
+            "difference-in-differences, and disagreement between them means non-linear dynamics.")),
         controls_row(
           # continuous outcomes are drawn on the model scale, where the switch
           # has no effect, so it is shown for count (binomial) fits only
@@ -53,17 +47,8 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Effects", TIPS$effects), value = "effects",
         icon = fontawesome::fa("arrows-left-right-to-line"),
         how_to_read(
-          shiny::p("Each point compares one arm with the reference arm. An effect above",
-            "the null value (1 for odds ratios and ratios of geometric means, 0 for",
-            "differences) means the arm rises faster (or falls more slowly) than the",
-            "reference; below it means it falls faster. Horizontal lines are unadjusted",
-            "95% confidence intervals."),
-          shiny::p("Filled points are significant under the sidebar rule (by default Holm",
-            "within this model and trajectory); open points are not. The by-week chart",
-            "(ratio of odds ratios, ratio of geometric-mean fold changes, or difference in",
-            "differences, following the outcome type)",
-            "shows the difference-in-differences effect at each week relative to the",
-            "reference week, where it equals the null value by definition.")),
+          shiny::p("Each point compares one arm with the reference (above the null: rises",
+            "faster), with a 95% CI; filled points are significant under the sidebar rule.")),
         bslib::layout_columns(col_widths = c(12, 12), fill = FALSE,
           fixed_plot(ns("forest"), 420),
           fixed_plot(ns("did_week"), 340)),
@@ -76,15 +61,9 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Tables", TIPS$tables), value = "tables",
         icon = fontawesome::fa("table"),
         how_to_read(
-          shiny::p("Pick a table. P (raw) is unadjusted, P (Holm) is adjusted within this",
-            "model and trajectory, and P (Tukey) is adjusted over all pairwise comparisons",
-            "of arms. For counts, estimates are on the log-odds scale (SE (log odds)) with",
-            "Wald z statistics; for continuous measurements they are on the modelled outcome",
-            "scale with Satterthwaite t statistics and degrees of freedom."),
-          shiny::p("The package joint test (Wald chi-square for counts, F with Satterthwaite",
-            "denominator df for continuous measurements) uses the change over time alone; the comparison",
-            "columns also include the week 0 difference between arms (so they test level and shape",
-            "together).")),
+          shiny::p("P (raw) is unadjusted, P (Holm) is adjusted within this model and",
+            "trajectory, and P (Tukey) over all pairs of arms."),
+          shiny::p("Joint tests of each arm's time terms; see About.")),
         controls_row(
           shiny::selectInput(ns("tbl_which"), "Table", EXPLORE_TABLES, width = "340px"),
           shiny::div(class = "pt-3", dl("dl_selected", "Download CSV"))),
@@ -118,16 +97,9 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Diagnostics", TIPS$diagnostics), value = "diagnostics",
         icon = fontawesome::fa("stethoscope"),
         how_to_read(
-          shiny::p("A singular fit means a random-effect variance was estimated at 0; with",
-            "few subjects per arm this is common for the subject term and is not a",
-            "convergence failure. When the subject variance is about 0, P values for",
-            "treatment effects may be optimistic."),
-          shiny::p("Warnings are messages raised by lme4 while fitting this trajectory. The",
-            "design check lists problems in the data for this trajectory and overall.")),
+          shiny::p("A singular fit (a variance estimated at 0) is common for the subject",
+            "term with few subjects per arm; P values may then be optimistic.")),
         shiny::uiOutput(ns("re_struct")),
-        shiny::div(class = "small text-muted mb-1",
-          "Converged is recomputed: a 'boundary (singular) fit' message alone is not",
-          "a convergence failure (cyclotraj reports those fits as not converged)."),
         reactable::reactableOutput(ns("tbl_diag")),
         shiny::uiOutput(ns("fit_warnings")),
         shiny::h6(class = "mt-3", "Design check"),
@@ -178,7 +150,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       av <- available(); r <- res()
       if (!length(av)) return(shiny::helpText("No trajectory could be fitted."))
       if (!"trajectory" %in% names(r$data))
-        return(shiny::helpText("No trajectory column; the whole dataset is one group."))
+        return(shiny::helpText("No trajectory column; the whole dataset is analysed as one trajectory."))
       cur <- shiny::isolate(selected())
       shiny::tagList(
         shiny::tags$label(class = "form-label fw-bold", `for` = ns("traj"),

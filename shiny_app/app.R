@@ -86,8 +86,7 @@ ui <- page_navbar(
     useBusyIndicators(spinners = TRUE, pulse = TRUE),
     div(id = "cyclo-loading", role = "status", `aria-live` = "polite", `aria-busy` = "true",
         div(class = "spinner-border", `aria-hidden` = "true"),
-        div(class = "fw-semibold", "Loading the analysis"),
-        div(class = "small text-muted", "Fitted models and plots appear in a few seconds."))),
+        div(class = "fw-semibold", "Loading the analysis"))),
 
   sidebar = sidebar(
     width = 320, title = "Data and settings",
@@ -96,11 +95,7 @@ ui <- page_navbar(
     mod_data_ui("data"),
     hr(),
     mod_fit_ui("fit"),
-    mod_export_button("export"),
-    hr(),
-    div(class = "text-muted small",
-        textOutput("model_blurb", inline = TRUE),
-        textOutput("re_struct", inline = TRUE))),
+    mod_export_button("export")),
 
   # Tab order: Overview, Summary figure, Explore, Across, Summary, Data, Export, About.
   mod_overview_ui("overview"),
@@ -141,20 +136,14 @@ server <- function(input, output, session) {
   data <- mod_data_server("data")
   fit <- mod_fit_server("fit", data, precomputed = EXAMPLE_FIT)
   analysis <- fit$analysis
-  overview <- mod_overview_server("overview", data, fit, rule, dark)
+  overview <- mod_overview_server("overview", data, fit)
+  summary_tab <- mod_summary_server("summary", fit, rule, data$settings, dark)
   mod_across_server("across", fit, rule, dark)
   explore <- mod_explore_server("explore", fit, rule, data = data, dark = dark,
-                                jump = overview$jump)
+                                jump = summary_tab$jump)
   mod_datatab_server("datatab", data, dark)
   mod_figure3_server("figure3", fit, rule, dark)
-  mod_summary_server("summary", fit, rule, data$settings, dark)
   export <- mod_export_server("export", fit, rule, data$settings)
-  output$re_struct <- renderText(paste0(" ", data_re_label(data), "."))
-  output$model_blurb <- renderText(if (identical(data$family(), "gaussian"))
-    paste("Two Gaussian linear mixed models (REML) are fit per trajectory: a",
-          "continuous-time (slope) model and a difference-in-differences (timepoint) model.")
-    else paste("Two binomial GLMMs are fit per trajectory: a continuous-time (slope)",
-               "model and a difference-in-differences (timepoint) model."))
 
   # The Summary figure is specific to binomial fits (ratios of odds ratios):
   # hide its tab while a Gaussian analysis is shown.
@@ -165,8 +154,11 @@ server <- function(input, output, session) {
     else nav_show("main_nav", "figure3", session = session)
   })
 
-  # Heatmap tile click: open Explore on that trajectory.
-  observeEvent(overview$jump(), nav_select("main_nav", "explore", session = session))
+  # Heatmap tile click (Summary table tab): open Explore on that trajectory.
+  observeEvent(summary_tab$jump(), nav_select("main_nav", "explore", session = session))
+  # Overview call to action: open Explore.
+  observeEvent(overview$go(), nav_select("main_nav", "explore", session = session),
+               ignoreInit = TRUE)
 }
 
 shinyApp(ui, server)

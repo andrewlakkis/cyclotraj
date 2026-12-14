@@ -155,7 +155,7 @@ app <- shiny::shinyAppDir("shiny_app")
 shiny::testServer(app, {
   session$flushReact()
   for (o in c("figure3-plot", "figure3-caption", "figure3-arms_ui", "summary-table", "summary-caption",
-              "summary-tex", "export-settings", "export-methods", "export-repro", "re_struct")) {
+              "summary-tex", "export-settings", "export-methods", "export-repro", "fit-status")) {
     v <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(v), sprintf("example: output %s renders (%s)", o, if (isTRUE(v)) "ok" else v))
   }
@@ -175,14 +175,15 @@ shiny::testServer(app, {
   session$setInputs(`data-fit` = 1)
   a <- analysis()
   ok(identical(names(a$trajectories), "all") && identical(a$structure, "subject"), "demo: fitted one series group")
-  for (o in c("overview-vb_clones_title", "overview-vb_clones", "overview-heatmap", "overview-note",
+  for (o in c("overview-cta", "summary-heatmap", "datatab-validation",
               "explore-fit_cont", "explore-fit_did", "explore-forest", "explore-tbl_did", "explore-re_struct",
               "figure3-plot", "summary-table", "fit-status", "datatab-design")) {
     v <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(v), sprintf("demo: output %s renders (%s)", o, if (isTRUE(v)) "ok" else v))
   }
-  ok(identical(output[["overview-vb_clones_title"]], "Series"), "value box reads 'Series'")
-  ok(grepl("subject only", output[["re_struct"]]), "sidebar labels the subject-only random intercept")
+  ok(grepl("Series", output[["datatab-validation"]]$html), "validation card reads 'Series'")
+  ok(grepl("subject only", output[["fit-status"]]$html), "sidebar status labels the subject-only random intercept")
+  ok(grepl("Explore results", output[["overview-cta"]]$html), "demo: Overview CTA reads Explore results after the fit")
 
   ## percentage upload fires the guard in the validation panel
   tf <- tempfile(fileext = ".csv"); utils::write.csv(pct, tf, row.names = FALSE)
