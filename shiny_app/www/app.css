@@ -16,16 +16,17 @@
 /* One-row navbar from 1200px up (below that it collapses to the menu button;
    see navbar-expand-breakpoint in app.R): tighter tab spacing and a slightly
    smaller brand (Bootstrap's own 5px link padding is kept). Between 1200 and
-   1399px the "Code" link shows its icon only; the label stays available to
+   1535px the "Code" link shows its icon only; the label stays available to
    screen readers. */
 @media (min-width: 1200px) {
-  .navbar .navbar-nav { column-gap: .125rem; }
+  /* gap grows with the window: tight at 1200px, 1.25rem from about 1370px up */
+  .navbar .navbar-nav { column-gap: clamp(2px, calc((100vw - 1190px) / 9), 1.25rem); }
   .navbar .navbar-brand { margin-right: .5rem; font-size: 1.125rem; }
   .navbar-brand .penn-link { margin-left: .5rem; padding-left: .5rem; }
   .navbar-brand img[src="favicon.svg"] { height: 20px; }
   .navbar-brand .penn-logo { height: 14px; padding: 2px 6px; }
 }
-@media (min-width: 1200px) and (max-width: 1399.98px) {
+@media (min-width: 1200px) and (max-width: 1535.98px) {
   .navbar .code-label { position: absolute; width: 1px; height: 1px; padding: 0;
     margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 }
