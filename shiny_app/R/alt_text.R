@@ -44,7 +44,7 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
                      "(%s model, %s); %d of %d tiles significant %s."),
               ref_lab, length(res$trajectories), if (length(res$trajectories) == 1) "y" else "ies",
               if (model == "did") "difference-in-differences" else "continuous-time",
-              if (test == "int") paste("package joint", test_w, "test")
+              if (test == "int") paste("joint", test_w, "test of change over time")
               else paste("joint", test_w, "test including the week-0 difference"),
               n_sig, if (is.null(d)) 0L else nrow(d),
               if (identical(rule, "raw")) rule_phrase(rule) else

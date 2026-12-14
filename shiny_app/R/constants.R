@@ -187,12 +187,36 @@ sig_legend <- function(rule) {
 }
 NOT_SIG_LABEL <- "Not significant"
 
-# Note shown wherever the package joint Wald test appears.
-JOINT_WALD_NOTE <- paste(
-  "The cyclotraj joint Wald test uses each arm's treatment-by-time interaction",
-  "terms, so it asks whether an arm changes differently over time: df = 1",
-  "(continuous) / 3 (DiD) with 4 timepoints. A version that also includes the",
-  "reference-week difference (level and shape, df 2 / 4) is shown for comparison.")
+# Degrees of freedom of the omnibus tests in a fitted analysis, by model:
+# c(continuous = , did = ), NA where they vary or are missing. test = "int"
+# (interaction terms only) or "pkg" (also the reference-week difference).
+omni_df <- function(res, test = "int") {
+  om <- res$omnibus
+  col <- if (identical(test, "int")) "df_int" else "df_pkg"
+  one <- function(m) {
+    if (is.null(om) || !nrow(om) || !col %in% names(om)) return(NA)
+    v <- unique(stats::na.omit(om[[col]][om$model == m]))
+    if (length(v) == 1) v else NA
+  }
+  c(continuous = one("continuous"), did = one("did"))
+}
+# "df 1 (continuous) / 3 (DiD)" from the fitted tests; generic text when unknown.
+omni_df_text <- function(res, test = "int") {
+  d <- omni_df(res, test)
+  if (anyNA(d)) return(if (identical(test, "int"))
+    "df 1 (continuous) / one per post-reference week (DiD)"
+    else "df 2 (continuous) / one more than the post-reference weeks (DiD)")
+  sprintf("df %s (continuous) / %s (DiD)", d[["continuous"]], d[["did"]])
+}
+
+# Note shown wherever the cyclotraj joint Wald test appears; the df are read
+# from the fitted analysis (they depend on the number of timepoints).
+joint_wald_note <- function(res = NULL) paste0(
+  "The cyclotraj joint Wald test uses each arm's treatment-by-time interaction ",
+  "terms, so it asks whether an arm changes differently over time: ",
+  omni_df_text(res, "int"), ". A version that also includes the ",
+  "reference-week difference (level and shape, ", omni_df_text(res, "pkg"),
+  ") is shown for comparison.")
 
 PATIENT_RE_NOTE <- paste(
   "Patient random effect estimated at about 0; with treatment assigned per",
@@ -266,8 +290,8 @@ omni_test_name <- function(family)
   if (identical(family, "gaussian")) "joint F test (Satterthwaite)" else "joint Wald test"
 
 # Joint-test note for the active family.
-joint_note <- function(family = "binomial") {
-  if (!identical(family, "gaussian")) return(JOINT_WALD_NOTE)
+joint_note <- function(family = "binomial", res = NULL) {
+  if (!identical(family, "gaussian")) return(joint_wald_note(res))
   paste("The cyclotraj joint F test (Satterthwaite denominator df) uses each arm's",
         "treatment-by-time interaction terms, so it asks whether an arm changes",
         "differently over time: df = 1 (continuous) / the number of post-reference",

@@ -94,9 +94,9 @@ wald_reactable <- function(df, dark = FALSE) {
       den_df_int = num_coldef("Den. df", 1),
       p_int = p_coldef("P (raw)", dark = dark)),
       columnGroups = list(
-        reactable::colGroup("Package joint F test (Satterthwaite; interaction terms; change over time)",
+        reactable::colGroup("Change over time only (joint F test, Satterthwaite; interaction terms)",
                             c("F_int", "df_int", "den_df_int", "p_int")),
-        reactable::colGroup("Including week 0 (level and shape; sensitivity)",
+        reactable::colGroup("Level and shape (adds the reference-week difference; sensitivity)",
                             c("F_pkg", "df_pkg", "den_df_pkg", "p_pkg")))))
   }
   app_reactable(df, dark = dark, columns = list(
@@ -107,9 +107,9 @@ wald_reactable <- function(df, dark = FALSE) {
     df_int = reactable::colDef(name = "df", align = "right", maxWidth = 70),
     p_int = p_coldef("P (raw)", dark = dark)),
     columnGroups = list(
-      reactable::colGroup("Package joint Wald (interaction terms; change over time)",
+      reactable::colGroup("Change over time only (joint Wald; interaction terms)",
                           c("chisq_int", "df_int", "p_int")),
-      reactable::colGroup("Including week 0 (level and shape; sensitivity)",
+      reactable::colGroup("Level and shape (adds the reference-week difference; sensitivity)",
                           c("chisq_pkg", "df_pkg", "p_pkg"))))
 }
 

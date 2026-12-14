@@ -1,3 +1,24 @@
+# cyclotraj (development version)
+
+## Shiny app
+
+* The sidebar is grouped into collapsible Data, Transform, References, Random
+  effects and Inference sections, with the Fit models button pinned at the
+  top (hidden for the default example source, which fits automatically).
+* Overview: a one-line data summary replaces the four value boxes; before a
+  fit, a "Models not fitted yet" card offers its own Fit button, and a
+  warning with a Refit button appears when settings change after a fit. The
+  heatmap sits beside the reading note only at 1400px and wider.
+* The omnibus tests are labelled "Change over time only" (the default, the
+  `joint_wald()` interaction test) and "Level and shape" (adds the
+  reference-week difference); degrees of freedom in notes and captions are
+  read from the fitted tests.
+* The navbar stays on one row at 1200px and wider and collapses to a menu
+  below that; the Penn Medicine logo sits beside the app name.
+* Pressing Fit models on "Upload file" with no file no longer starts a fit
+  later when another source is chosen.
+* Decorative icons are hidden from screen readers.
+
 # cyclotraj 0.3.0
 
 ## New features

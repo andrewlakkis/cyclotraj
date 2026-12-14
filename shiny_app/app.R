@@ -49,16 +49,26 @@ shinyOptions(cache = cachem::cache_mem(max_size = 300 * 1024^2))
 ## ---- precomputed example fit (tools/precompute_example.R) ------------------
 EXAMPLE_FIT <- load_example_fit(file.path("data", "example_fit.rds"))
 
+# The navbar collapses to the menu button below 1200px (Bootstrap's default for
+# page_navbar is 992px, where the eight tabs no longer fit on one row).
 theme_app <- bs_theme(version = 5, primary = "#16736B", secondary = "#2166AC",
-                      "navbar-bg" = "#16736B")
+                      "navbar-bg" = "#16736B", "navbar-expand-breakpoint" = "xl")
 
 ui <- page_navbar(
   id = "main_nav",
   lang = "en",
+  # Brand: favicon + name, with the Penn Medicine logo inline on a slim chip
+  # (it used to be a separate nav item that wrapped below the tabs).
   title = tagList(
     tags$img(src = "favicon.svg", height = "24px", alt = "",
              style = "margin-right:7px;vertical-align:text-bottom;"),
-    "cyclotraj"),
+    "cyclotraj",
+    tags$a(
+      href = "https://www.med.upenn.edu/", target = "_blank", rel = "noopener",
+      class = "penn-link",
+      title = "Perelman School of Medicine, University of Pennsylvania",
+      tags$img(src = "pennmed.svg", height = "16px", alt = "Penn Medicine (opens in a new tab)",
+               class = "penn-logo"))),
   window_title = "cyclotraj: clonal trajectory explorer",
   theme = theme_app,
   fillable = FALSE,   # cards size to their content; plots carry fixed heights
@@ -69,7 +79,8 @@ ui <- page_navbar(
       tags$script(src = "export.js"),
       tags$script(src = "loading.js"),
       tags$script(src = "idle.js"),
-      tags$script(src = "plot_size.js")),
+      tags$script(src = "plot_size.js"),
+      tags$script(src = "overview.js")),
     # Spinners on outputs that are computing, plus a page overlay until the
     # first results arrive (www/loading.js removes it).
     useBusyIndicators(spinners = TRUE, pulse = TRUE),
@@ -80,9 +91,9 @@ ui <- page_navbar(
 
   sidebar = sidebar(
     width = 320, title = "Data and settings",
+    # Data, Transform, References, Random effects and Inference sections
+    # (including the top-level `sig_rule` input) live in mod_data_ui().
     mod_data_ui("data"),
-    selectInput("sig_rule", label_tip("Significance rule", TIPS$sig_rule), SIG_RULES,
-                selected = "holm"),
     hr(),
     mod_fit_ui("fit"),
     mod_export_button("export"),
@@ -107,12 +118,8 @@ ui <- page_navbar(
   nav_item(tags$a(
     href = "https://github.com/andrewlakkis/cyclotraj", target = "_blank",
     rel = "noopener", title = "cyclotraj source code on GitHub",
-    fa("github", a11y = "deco"), " Code")),
-  nav_item(tags$a(
-    href = "https://www.med.upenn.edu/", target = "_blank", rel = "noopener",
-    title = "Perelman School of Medicine, University of Pennsylvania",
-    tags$img(src = "pennmed.svg", height = "26px", alt = "Penn Medicine",
-             class = "penn-logo")))
+    fa("github", a11y = "deco"), span(class = "code-label", " Code"),
+    span(class = "visually-hidden", " (opens in a new tab)")))
 )
 
 server <- function(input, output, session) {

@@ -105,7 +105,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
           sprintf("%d trajectories%s", length(fitted$trajectories),
                   if (nf) sprintf(", %d failed", nf) else "")))
         if (stale()) lines <- c(lines, list(shiny::br(), shiny::span(class = "text-warning fw-semibold",
-          fontawesome::fa("triangle-exclamation"),
+          fontawesome::fa("triangle-exclamation", a11y = "deco"),
           " Settings changed since the last fit: press Fit models to update.")))
       }
       shiny::tags$div(class = "small", lines)

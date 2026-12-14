@@ -36,9 +36,10 @@ amount of inference of its own:
   with Wald z tests and unadjusted 95% intervals, read from the package fits.
 - **Holm adjustment** of those effects within each model and trajectory (3 slope terms
   and 9 difference-in-differences terms per trajectory on the example).
-- **An interaction-only joint Wald test** (df 1 continuous, df 3 difference-in-differences
-  with 4 timepoints), alongside the package's `joint_wald()`, which also includes the
-  reference-week arm difference (df 2 and 4).
+- **A level-and-shape joint Wald test** (`joint_wald(include_baseline = TRUE)`, which
+  also includes the reference-week arm difference; df 2 continuous, df 4
+  difference-in-differences with 4 timepoints), alongside the package's default
+  change-over-time test on the interaction terms (df 1 and 3).
 - **Model-agreement tags** (both, slope only, DiD only) and the per-trajectory summary
   table.
 
@@ -49,11 +50,16 @@ Those app-side functions are the ones the tests in `tests/` check, and `reproduc
 
 In navigation order:
 
-1. **Overview**: value boxes and a heatmap of omnibus Wald tests (trajectory by arm).
-   Toggles choose the model (continuous-time or difference-in-differences) and the test
-   (package joint Wald, or interaction-only). Click a tile to open that trajectory in
-   Explore. With "Upload file" selected and no file yet, Overview shows an empty-state
-   card that explains the format and offers a template.
+1. **Overview**: a one-line strip counting subjects, units (hidden for one series per
+   subject), trajectories and arms, then a heatmap of omnibus Wald tests (trajectory by
+   arm) beside a "Reading this" note (stacked below 1400px). Toggles choose the model
+   (continuous-time or difference-in-differences) and the test: **Change over time
+   only** (the default) or **Level and shape (adds the reference-week difference)**; the
+   degrees of freedom are read from the fitted tests. Click a tile to open that
+   trajectory in Explore. With "Upload file" selected and no file yet, Overview shows an
+   empty-state card that explains the format and offers a template. Before the first fit
+   it shows a "Models not fitted yet" card with its own **Fit models** button, and after
+   a settings change a warning with a **Refit models** button.
 2. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
@@ -77,7 +83,8 @@ In navigation order:
 8. **About**: the models, the inference and the limitations.
 
 Each Explore sub-tab and the Summary figure have a collapsed "How to read this" card,
-and info icons explain the main settings. A dark-mode switch sits in the navigation bar:
+and info icons explain the main settings. The navigation bar holds the tabs on one row at
+1200px and wider and collapses to a menu button below that. A dark-mode switch sits in it:
 plots and tables follow it, downloads are always light. Arms with recognised
 checkpoint-blockade codes (`aCTLA-4`, `aPD1`, `aPD-1 (naive)`, `Combination`) get
 readable labels and fixed Okabe-Ito colours; any other arm, such as the example's `arm_A`
@@ -86,6 +93,14 @@ every plot and table. In dark mode only, the reference grey #4D4D4D becomes #9A9
 because #4D4D4D has a contrast of about 1.9:1 on the dark background.
 
 ## Data and settings
+
+The sidebar is grouped into collapsible sections: **Data** (source, data structure and
+outcome type for uploads, column mapping), **Transform** (Gaussian outcomes only),
+**References** (reference arm and week, trajectory subset), **Random effects** and
+**Inference** (significance rule). The **Fit models** button is pinned at its top; it is
+hidden for the "Example data (synthetic)" source, which fits automatically (from the precomputed cache
+when the settings match, otherwise live). A Fit press on "Upload file" with no file loaded
+only shows a notice.
 
 The input is one long-format table: one row per unit, subject and timepoint (for example
 clone x patient x week). Fields, mapped in the sidebar after upload:
@@ -109,7 +124,7 @@ bundled synthetic example (nested data), or from the synthetic subject-level dem
 timepoints, arms, trajectories, rows dropped as excluded labels, and any warnings or
 errors) appears on the Overview before the first fit and on the Data tab.
 
-**Reference arm and baseline.** The sidebar sets the reference arm (every effect is
+**Reference arm and baseline.** The sidebar's References section sets the reference arm (every effect is
 relative to it) and the reference week (the difference-in-differences model measures
 change from that week; the slopes do not depend on it). The default reference arm is an
 anti-CTLA-4 arm when one is recognised by name, otherwise the first arm in natural order
@@ -150,18 +165,20 @@ hidden for Gaussian fits.
 ## Significance rule
 
 By default, effects versus the reference arm are flagged with Holm adjustment within each
-model and trajectory. The sidebar can switch to unadjusted (raw) P values; every plot,
+model and trajectory. The sidebar's Inference section can switch to unadjusted (raw) P values; every plot,
 tag, table and export follows the choice. Tables of all pairwise contrasts (slopes and
 difference-in-differences) keep the Tukey adjustment from emmeans, and their headers say
 so. Confidence intervals are unadjusted 95% Wald intervals.
 
 ## Joint Wald test
 
-`cyclotraj::joint_wald()` deliberately includes the reference-week treatment difference
-together with the interaction terms, so it asks whether an arm differs from the reference
-in level and/or shape, with df 2 (continuous-time) and 4 (difference-in-differences) on
-the example. The app shows that test by default and labels it, and offers the
-interaction-only test (shape only, df 1 and 3, computed in `R/stats.R`) as a toggle.
+`cyclotraj::joint_wald()` tests each arm's treatment-by-time interaction terms by
+default, so it asks whether an arm changes differently over time, with df 1
+(continuous-time) and 3 (difference-in-differences) on the example. The app shows that
+test by default as **Change over time only**, and offers **Level and shape**
+(`joint_wald(include_baseline = TRUE)`, which also includes the reference-week treatment
+difference; df 2 and 4) as a toggle. Notes, captions and table headers use the same two
+labels.
 
 ## Session timeout
 
@@ -220,7 +237,7 @@ group simulated with no treatment effect has no significant effect).
 - `app.R`: package loading, theme, navigation, session timeout and module wiring only.
 - `R/constants.R` (labels, palette, dark-mode colours), `R/io.R` (upload, column
   guessing), `R/fitting.R` (design checks, safe fitting, preparation), `R/stats.R`
-  (app-side inference: effects, Holm, interaction-only Wald, agreement tags, summary),
+  (app-side inference: effects, Holm, level-and-shape Wald, agreement tags, summary),
   `R/plots.R` and `R/plots_fig3.R` (ggplot builders), `R/tables.R` (reactable builders),
   `R/export_utils.R` (ZIP, XLSX, LaTeX, methods text, `reproduce.R`), `R/alt_text.R`
   (plot descriptions for screen readers), `R/ui_helpers.R` (tooltips, notices, About),
@@ -228,6 +245,7 @@ group simulated with no treatment effect has no significant effect).
   per sidebar block or tab.
 - `www/`: `app.css` (layout and accessibility rules), `idle.js` (session timeout),
   `export.js`, `loading.js` and `plot_size.js` (download, loading and plot-size helpers),
+  `overview.js` (the Overview Fit/Refit buttons and the automatic-refit notice),
   icons.
 - `data/`: the precomputed example fit and the synthetic subject-level demo.
 - `tools/`: scripts that regenerate those two files.
@@ -238,7 +256,8 @@ group simulated with no treatment effect has no significant effect).
 - Treatment is assigned per subject and there are few subjects per arm; the subject
   variance is often estimated at or near 0 (it is on every fit of the example), so Wald
   P values may be optimistic. No cluster-robust or small-sample correction is applied.
-- The package joint Wald test includes the baseline difference (see above).
+- The level-and-shape comparison test includes the baseline difference (see above), so a
+  baseline imbalance alone can make it significant.
 - Trajectories are formed by clustering the same data that are then tested, which can
   overstate group differences.
 - Fitted curves describe a typical unit (random effects at 0), not the average over units.

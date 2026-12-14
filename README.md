@@ -221,12 +221,14 @@ If `cyclotraj` is not installed, the app loads the package source in `../cyclotr
 with `pkgload::load_all()`, so it runs from a fresh clone. The synthetic example's fit is
 precomputed (`shiny_app/data/example_fit.rds`), so the first load runs no model fits.
 
-![Overview tab: value boxes and the cross-group omnibus-test heatmap](docs/img/app-overview.png)
+![Overview tab: one-line data summary, the cross-group omnibus-test heatmap and the reading note, with the sectioned settings sidebar](docs/img/app-overview.png)
 
 The overview answers "which arms moved which groups" in one grid: each cell is an
 omnibus Wald test of one arm against the reference, shaded by significance, with toggles
-for the time encoding and for the package test versus the interaction-only test. Clicking
-a cell opens that group in the Explore tab.
+for the time encoding and for the test: **change over time only** (the package's
+`joint_wald()` on the interaction terms, the default) or **level and shape** (which also
+includes the reference-week difference). A one-line strip above it counts the subjects,
+units, trajectories and arms. Clicking a cell opens that group in the Explore tab.
 
 ![Summary figure: marginal means per arm over time above each arm's ratio of odds ratios versus the reference](docs/img/app-summary-figure.png)
 
@@ -246,7 +248,11 @@ LaTeX tabular); **Data** (validation summary, design checks, prepared rows); **E
 self-contained `reproduce.R` that refits the analysis from the data file with the
 app's settings); and **About**.
 
-The sidebar takes a file upload (CSV, TSV or Excel) with interactive column
+The sidebar is grouped into collapsible **Data**, **Transform**, **References**,
+**Random effects** and **Inference** sections, with the **Fit models** button pinned at
+its top (the default example source fits automatically, so the button is hidden for it; the
+Overview also offers a Fit button before the first fit and a Refit button when settings
+change). It takes a file upload (CSV, TSV or Excel) with interactive column
 mapping, and handles two data structures: units nested in subjects (as in the example),
 or **one series per subject without units** (for example a flow cytometry proportion
 by patient), where a single subject random intercept is fitted; a synthetic
@@ -266,9 +272,9 @@ switch to the active effect scale.
 The models, joint Wald tests, contrasts, marginal means and fitted curves all come from
 the package. The app adds a thin inference layer on top of those fits, in
 `shiny_app/R/stats.R`: the effects versus the reference arm with **Holm adjustment**
-within each model and trajectory, an **interaction-only joint Wald test** (df 1 and 3)
-shown beside the package's `joint_wald()` (df 2 and 4, which also includes the
-reference-week difference), and the **model-agreement tags** (both, slope only, DiD
+within each model and trajectory, a **level-and-shape joint Wald test**
+(`joint_wald(include_baseline = TRUE)`, df 2 and 4) shown beside the package's default
+change-over-time test (df 1 and 3), and the **model-agreement tags** (both, slope only, DiD
 only). The app's own checks in `shiny_app/tests/` cover that layer, and `reproduce.R`
 inlines it. See `shiny_app/README.md` for a tab-by-tab description.
 

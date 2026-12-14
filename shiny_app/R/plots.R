@@ -111,12 +111,10 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
   ref <- levels(res$data$treatment)[1]
   gauss <- is_gaussian(res)
-  test_txt <- if (gauss) {
-    if (test == "int") "cyclotraj joint F test (Satterthwaite; interaction terms)"
-    else "Joint F test including the week-0 difference (level and shape; sensitivity)"
-  } else if (test == "int")
-    "cyclotraj joint Wald test (interaction terms; df 1 continuous / 3 DiD)"
-  else "Joint Wald test including the week-0 difference (df 2 continuous / 4 DiD; sensitivity)"
+  # Short subtitle matching the Overview test labels; each tile prints its df.
+  test_txt <- sprintf(if (test == "int") "Change over time only: joint %s test of the interaction terms"
+                      else "Level and shape: joint %s test adding the reference-week difference",
+                      if (gauss) "F" else "Wald")
   dir_txt <- if (gauss) sprintf("direction of the slope effect (%s) vs reference",
                                 tolower(eff_label(res_scale(res), "slope")))
              else "direction of the slope odds ratio vs reference"
@@ -138,7 +136,7 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,
                   title = model_txt, subtitle = test_txt,
                   caption = sprintf(paste0(
-                    "%s / %s: %s. ",
+                    "%s / %s: %s.\n",
                     "Outlined, *: %s.\nPrinted P values are unadjusted. Click a tile to open that trajectory."),
                     GLYPH_UP, GLYPH_DOWN, dir_txt, sig_txt)) +
     theme_cyclo(12, dark) +

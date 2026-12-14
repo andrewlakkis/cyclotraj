@@ -150,7 +150,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     ylab <- shiny::reactive(if (gauss()) model_scale_label(res()$data)
                             else if (subject()) SUBJECT_FREQ_YLAB else FREQ_YLAB)
     emm_ylab <- shiny::reactive(if (gauss()) emm_scale_label(res()$data) else ylab())
-    output$joint_note <- shiny::renderText(joint_note(res_family(res())))
+    output$joint_note <- shiny::renderText(joint_note(res_family(res()), res()))
     # Table picker wording follows the family (joint F tests for Gaussian fits).
     shiny::observeEvent(gauss(), {
       ch <- EXPLORE_TABLES

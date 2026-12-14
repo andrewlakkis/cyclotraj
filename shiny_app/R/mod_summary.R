@@ -8,7 +8,7 @@ mod_summary_ui <- function(id) {
   bslib::nav_panel("Summary table", icon = fontawesome::fa("table-list"), value = "summary",
     shiny::uiOutput(ns("failed")),
     bslib::card(full_screen = TRUE,
-      bslib::card_header(fontawesome::fa("table-list"), " One row per trajectory"),
+      bslib::card_header(fontawesome::fa("table-list", a11y = "deco"), " One row per trajectory"),
       bslib::card_body(
         shiny::uiOutput(ns("caption")),
         reactable::reactableOutput(ns("table")),
@@ -41,8 +41,8 @@ summary_reactable <- function(st, dark = FALSE) {
     cols[[paste0("p__", a)]] <- reactable::colDef(name = p_head, align = "right", minWidth = 85,
       style = function(v, i) if (!is.na(pn[i]) && pn[i] < 0.05) list(fontWeight = 700, background = "#D9A44133") else list())
     cols[[paste0("tag__", a)]] <- reactable::colDef(name = "Tag", minWidth = 85, style = tag_style)
-    cols[[paste0("omni_pkg__", a)]] <- reactable::colDef(name = "Omnibus P, with week 0 (cont / DiD)", minWidth = 130, align = "right")
-    cols[[paste0("omni_int__", a)]] <- reactable::colDef(name = "Omnibus P, package (cont / DiD)", minWidth = 140, align = "right")
+    cols[[paste0("omni_pkg__", a)]] <- reactable::colDef(name = "Omnibus P, level and shape (cont / DiD)", minWidth = 130, align = "right")
+    cols[[paste0("omni_int__", a)]] <- reactable::colDef(name = "Omnibus P, change over time (cont / DiD)", minWidth = 140, align = "right")
     groups[[length(groups) + 1]] <- reactable::colGroup(arm_label(a),
       paste0(c("effect__", "p__", "tag__", "omni_int__", "omni_pkg__"), a),
       headerStyle = list(borderBottom = sprintf("3px solid %s", pal[[a]])))
@@ -65,8 +65,8 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
         return(shiny::div(class = "small text-muted mb-2",
           sprintf(paste0("Each arm versus the reference arm %s (reference week %s). %s: continuous-time",
                          " %s with unadjusted Satterthwaite 95%% CI; P: %s; Tag: which model(s)",
-                         " detect a difference (both / slope only / DiD only). Omnibus P: package joint F test",
-                         " (Satterthwaite; interaction terms) and the version including the reference-week difference,",
+                         " detect a difference (both / slope only / DiD only). Omnibus P: change over time only (joint F test,",
+                         " Satterthwaite; interaction terms) and level and shape (also the reference-week difference),",
                          " unadjusted. Pattern from the pooled observed mean of the modelled outcome by week. Model: %s."),
                   arm_label(ref), levels(r$data$timepoint_cat)[1], eff_short(sc),
                   tolower(eff_label(sc, "slope")), rule_text(rule()), analysis_re_label(r))))
@@ -74,11 +74,11 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
       shiny::div(class = "small text-muted mb-2",
         sprintf(paste0("Each arm versus the reference arm %s (reference week %s). OR/wk: continuous-time",
                        " slope odds ratio per week with unadjusted Wald 95%% CI; P: %s; Tag: which model(s)",
-                       " detect a difference (both / slope only / DiD only). Omnibus P: package joint Wald",
-                       " (interaction terms, df 1 / 3) and the version including the reference-week difference (df 2 / 4),",
+                       " detect a difference (both / slope only / DiD only). Omnibus P: change over time only (joint Wald",
+                       " on the interaction terms, %s) and level and shape (also the reference-week difference, %s),",
                        " unadjusted. Pattern from the pooled observed mean by week. Model: %s."),
                 arm_label(ref), levels(r$data$timepoint_cat)[1], rule_text(rule()),
-                analysis_re_label(r)))
+                omni_df_text(r, "int"), omni_df_text(r, "pkg"), analysis_re_label(r)))
     })
     tex <- shiny::reactive(latex_tabular(st()))
     output$tex <- shiny::renderText(tex())

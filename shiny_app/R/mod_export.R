@@ -15,7 +15,7 @@ mod_export_ui <- function(id) {
   bslib::nav_panel("Export", icon = fontawesome::fa("file-export"), value = "export",
     bslib::layout_columns(col_widths = c(5, 7),
       bslib::card(
-        bslib::card_header(fontawesome::fa("box-archive"), " Bundles"),
+        bslib::card_header(fontawesome::fa("box-archive", a11y = "deco"), " Bundles"),
         bslib::card_body(
           shiny::p(class = "small", "The ZIP holds every table (CSV, stacked across",
             "trajectories), every figure (PNG and PDF), settings.txt, a self-contained",
@@ -31,7 +31,7 @@ mod_export_ui <- function(id) {
           shiny::tags$b("Settings"),
           shiny::verbatimTextOutput(ns("settings")))),
       bslib::card(
-        bslib::card_header(fontawesome::fa("file-lines"), " Methods paragraph (paste-ready)"),
+        bslib::card_header(fontawesome::fa("file-lines", a11y = "deco"), " Methods paragraph (paste-ready)"),
         bslib::card_body(
           shiny::uiOutput(ns("methods")),
           bslib::accordion(open = FALSE,

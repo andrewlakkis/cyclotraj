@@ -23,82 +23,103 @@ required_fields <- function(family = "binomial")
 
 mod_data_ui <- function(id) {
   ns <- shiny::NS(id)
-  is_subject_js <- sprintf("input['%s'] == 'subject_demo' || input['%s'] == 'subject'",
-                           ns("source"), ns("structure"))
+  is_subject_js <- sprintf("input['%s'] == 'subject_demo' || (input['%s'] == 'upload' && input['%s'] == 'subject')",
+                           ns("source"), ns("source"), ns("structure"))
   gauss_js <- sprintf(paste0("input['%s'] == 'continuous_example' || ",
                              "(input['%s'] == 'upload' && input['%s'] == 'gaussian')"),
                       ns("source"), ns("source"), ns("outcome_type"))
   shiny::tagList(
-    shiny::radioButtons(ns("source"), NULL, DATA_SOURCES),
-    shiny::conditionalPanel(sprintf("input['%s'] == 'subject_demo'", ns("source")),
-      shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
-        fontawesome::fa("flask"), " Synthetic data (not real patients): 4 arms,",
-        "6 subjects per arm, weeks 0 to 12, counts of marker-positive cells out of gated totals,",
-        "one series per subject.")),
-    shiny::conditionalPanel(sprintf("input['%s'] != 'subject_demo'", ns("source")),
-      shiny::radioButtons(ns("structure"), label_tip("Data structure", TIPS$structure), STRUCTURE_CHOICES,
-                          selected = "nested")),
-    shiny::conditionalPanel(sprintf("input['%s'] == 'continuous_example'", ns("source")),
-      shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
-        fontawesome::fa("flask"), " Synthetic data (not real subjects): 144 units in 16",
-        "subjects, every subject carrying all three arms, a continuous outcome measured",
-        "weekly over weeks 0 to 4, two clusters, modelled on the log scale by default.",
-        "If models were already fitted in this session it fits on selection;",
-        "otherwise press Fit models.")),
-    shiny::uiOutput(ns("one_to_one")),
-    shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
-      shiny::radioButtons(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
-                          selected = "binomial"),
-      shiny::fileInput(ns("file"), "Long-format data file",
-        accept = c(".csv", ".tsv", ".txt", ".xlsx", ".xls")),
-      shiny::helpText(class = "text-muted small",
-        "CSV, TSV/TXT, or Excel (.xlsx/.xls)."),
-      bslib::accordion(id = ns("map_acc"), open = FALSE,
-        bslib::accordion_panel("Column mapping", value = "colmap",
-          icon = fontawesome::fa("table-columns", a11y = "deco"),
-          shiny::helpText(class = "small",
-            "Pick which column maps to each field. For one series per subject",
-            "(for example marker-positive cell counts by patient) choose that data structure",
-            "above; the unit field is then not needed."),
-          shiny::uiOutput(ns("colmap_ui")),
-          shiny::uiOutput(ns("colmap_msg"))))),
-    shiny::conditionalPanel(gauss_js,
-      shiny::div(class = "d-flex gap-2 align-items-end",
-        shiny::selectInput(ns("transform"), "Transform", TRANSFORM_CHOICES,
-                           selected = "log", width = "60%"),
-        shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
-          shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
-                              width = "100%")))),
-    shiny::uiOutput(ns("guard")),
-    shiny::uiOutput(ns("ref_ui")),
-    shiny::uiOutput(ns("ref_week_ui")),
-    shiny::uiOutput(ns("traj_ui")),
-    shiny::conditionalPanel(sprintf("!(%s)", is_subject_js),
-      bslib::input_switch(ns("drop_patient"),
-                          label_tip("Sensitivity: drop patient random effect", TIPS$sensitivity),
-                          FALSE)),
-    shiny::conditionalPanel(is_subject_js,
-      shiny::div(class = "form-check form-switch mb-1",
-        shiny::tags$input(class = "form-check-input", type = "checkbox", role = "switch",
-                          checked = NA, disabled = NA, id = ns("drop_patient_locked")),
-        shiny::tags$label(class = "form-check-label text-muted", `for` = ns("drop_patient_locked"),
-                          "Patient random effect dropped (forced)")),
-      shiny::div(class = "small text-muted mb-2",
-        "With one series per subject the subject is the only grouping level, so a",
-        "single random intercept is fitted. ", shiny::tags$b(SUBJECT_RE_LABEL), ".")),
-    shiny::conditionalPanel(gauss_js,
-      shiny::tags$fieldset(class = "mb-2",
-        shiny::tags$legend(class = "form-label fs-6 mb-1", "Random effects (uncorrelated)"),
-        shiny::checkboxInput(ns("re_subject_slope"), "Subject random slope", FALSE),
-        shiny::checkboxInput(ns("re_unit_slope"), "Unit random slope", FALSE),
-        shiny::checkboxInput(ns("re_trt_time"),
-                             "Subject-level random treatment by time", FALSE),
-        shiny::div(class = "small text-muted",
-          "The treatment-by-time term needs units nested in subjects and the subject",
-          "random effect kept."))),
+    # The main action, pinned to the top of the scrolling sidebar (www/app.css,
+    # .sidebar-fit-sticky). The DOM id must stay `data-fit`: the Overview
+    # panel's own Fit button clicks it.
+    # (conditionalPanel renders with display: contents, so the sticky box is
+    # the inner div.)
     shiny::conditionalPanel(sprintf("input['%s'] != 'example'", ns("source")),
-      bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play")),
-      shiny::uiOutput(ns("fit_hint")))
+      shiny::div(class = "sidebar-fit-sticky",
+        bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play", a11y = "deco"),
+                                 class = "w-100"))),
+    bslib::accordion(id = ns("sb_acc"), multiple = TRUE, open = c("data", "refs", "inference"),
+      class = "sidebar-sections",
+      bslib::accordion_panel("Data", value = "data",
+        icon = fontawesome::fa("database", a11y = "deco"),
+        shiny::radioButtons(ns("source"), NULL, DATA_SOURCES),
+        shiny::conditionalPanel(sprintf("input['%s'] == 'subject_demo'", ns("source")),
+          shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
+            fontawesome::fa("flask", a11y = "deco"), " Synthetic data (not real patients): 4 arms,",
+            "6 subjects per arm, weeks 0 to 12, counts of marker-positive cells out of gated totals,",
+            "one series per subject.")),
+        # The bundled examples have a fixed structure (units nested in
+        # subjects), so the choice is offered only for uploads.
+        shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
+          shiny::radioButtons(ns("structure"), label_tip("Data structure", TIPS$structure),
+                              STRUCTURE_CHOICES, selected = "nested")),
+        shiny::uiOutput(ns("example_note")),
+        shiny::uiOutput(ns("one_to_one")),
+        shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
+          shiny::radioButtons(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
+                              selected = "binomial"),
+          shiny::fileInput(ns("file"), "Long-format data file",
+            accept = c(".csv", ".tsv", ".txt", ".xlsx", ".xls")),
+          shiny::helpText(class = "text-muted small",
+            "CSV, TSV/TXT, or Excel (.xlsx/.xls)."),
+          bslib::accordion(id = ns("map_acc"), open = FALSE,
+            bslib::accordion_panel("Column mapping", value = "colmap",
+              icon = fontawesome::fa("table-columns", a11y = "deco"),
+              shiny::helpText(class = "small",
+                "Pick which column maps to each field. For one series per subject",
+                "(for example marker-positive cell counts by patient) choose that data structure",
+                "above; the unit field is then not needed."),
+              shiny::uiOutput(ns("colmap_ui")),
+              shiny::uiOutput(ns("colmap_msg"))))),
+        shiny::uiOutput(ns("guard")),
+        shiny::uiOutput(ns("fit_hint"))),
+      bslib::accordion_panel("Transform", value = "transform",
+        icon = fontawesome::fa("wand-magic-sparkles", a11y = "deco"),
+        shiny::conditionalPanel(gauss_js,
+          shiny::selectInput(ns("transform"), "Outcome transform", TRANSFORM_CHOICES,
+                             selected = "log", width = "100%"),
+          shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
+            shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
+                                width = "100%"))),
+        shiny::conditionalPanel(sprintf("!(%s)", gauss_js),
+          shiny::div(class = "small text-muted",
+            "Not used for count data: counts are modelled on the logit scale",
+            "as a proportion of the total."))),
+      bslib::accordion_panel("References", value = "refs",
+        icon = fontawesome::fa("crosshairs", a11y = "deco"),
+        shiny::uiOutput(ns("ref_ui")),
+        shiny::uiOutput(ns("ref_week_ui")),
+        shiny::uiOutput(ns("traj_ui"))),
+      bslib::accordion_panel("Random effects", value = "re",
+        icon = fontawesome::fa("layer-group", a11y = "deco"),
+        shiny::conditionalPanel(sprintf("!(%s)", is_subject_js),
+          bslib::input_switch(ns("drop_patient"),
+                              label_tip("Sensitivity: drop patient random effect", TIPS$sensitivity),
+                              FALSE)),
+        shiny::conditionalPanel(is_subject_js,
+          shiny::div(class = "form-check form-switch mb-1",
+            shiny::tags$input(class = "form-check-input", type = "checkbox", role = "switch",
+                              checked = NA, disabled = NA, id = ns("drop_patient_locked")),
+            shiny::tags$label(class = "form-check-label text-muted", `for` = ns("drop_patient_locked"),
+                              "Patient random effect dropped (forced)")),
+          shiny::div(class = "small text-muted mb-2",
+            "With one series per subject the subject is the only grouping level, so a",
+            "single random intercept is fitted. ", shiny::tags$b(SUBJECT_RE_LABEL), ".")),
+        shiny::conditionalPanel(gauss_js,
+          shiny::tags$fieldset(class = "mb-2",
+            shiny::tags$legend(class = "form-label fs-6 mb-1", "Random effects (uncorrelated)"),
+            shiny::checkboxInput(ns("re_subject_slope"), "Subject random slope", FALSE),
+            shiny::checkboxInput(ns("re_unit_slope"), "Unit random slope", FALSE),
+            shiny::checkboxInput(ns("re_trt_time"),
+                                 "Subject-level random treatment by time", FALSE),
+            shiny::div(class = "small text-muted",
+              "The treatment-by-time term needs units nested in subjects and the subject",
+              "random effect kept.")))),
+      bslib::accordion_panel("Inference", value = "inference",
+        icon = fontawesome::fa("scale-balanced", a11y = "deco"),
+        # Not namespaced: app.R and the other modules read input$sig_rule.
+        shiny::selectInput("sig_rule", label_tip("Significance rule", TIPS$sig_rule), SIG_RULES,
+                           selected = "holm")))
   )
 }
 
@@ -108,9 +129,12 @@ mod_data_server <- function(id) {
 
     source <- shiny::reactive(input$source %|0|% "example")
     drop_patient_in <- shiny::reactive(isTRUE(input$drop_patient))
+    # The bundled sources have a fixed structure; the radio applies to uploads
+    # only (a leftover "subject" choice must not pool the nested examples).
     structure_in <- shiny::reactive({
       if (identical(source(), "subject_demo")) "subject"
-      else if (identical(input$structure, "subject")) "subject" else "nested"
+      else if (identical(source(), "upload") && identical(input$structure, "subject")) "subject"
+      else "nested"
     })
 
     family <- shiny::reactive({
@@ -235,7 +259,7 @@ mod_data_server <- function(id) {
       shiny::req(source() == "upload", input$file)
       p <- col_problems()
       if (!length(p)) return(shiny::div(class = "small text-success",
-                                        fontawesome::fa("circle-check"), " Mapping looks complete."))
+                                        fontawesome::fa("circle-check", a11y = "deco"), " Mapping looks complete."))
       shiny::div(class = "small text-danger",
                  shiny::tags$b("Fix the column mapping:"),
                  shiny::tags$ul(lapply(p, shiny::tags$li)))
@@ -316,7 +340,7 @@ mod_data_server <- function(id) {
       kept <- setdiff(lab, cur_ex)
       cur_keep <- intersect(shiny::isolate(input$traj_keep), kept)
       bslib::accordion(open = FALSE, class = "mb-2",
-        bslib::accordion_panel("Trajectories", icon = fontawesome::fa("filter"),
+        bslib::accordion_panel("Trajectories", icon = fontawesome::fa("filter", a11y = "deco"),
           shiny::selectizeInput(ns("traj_exclude"), "Exclude trajectory labels", lab,
                                 selected = cur_ex, multiple = TRUE),
           shiny::selectizeInput(ns("traj_keep"), "Fit only these trajectories", kept,
@@ -380,12 +404,12 @@ mod_data_server <- function(id) {
       g <- guard()
       if (is.null(g)) return(NULL)
       shiny::div(class = "small alert alert-warning py-1 px-2 mb-2",
-                 fontawesome::fa("triangle-exclamation"), " ", g)
+                 fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", g)
     })
     output$one_to_one <- shiny::renderUI({
       if (!isTRUE(one_to_one())) return(NULL)
       shiny::div(class = "small alert alert-warning py-1 px-2 mb-2",
-        fontawesome::fa("triangle-exclamation"),
+        fontawesome::fa("triangle-exclamation", a11y = "deco"),
         " Every subject has exactly one unit, so the clone and patient random",
         "intercepts are aliased.",
         shiny::actionLink(ns("switch_subject"), "Switch to one series per subject"))
@@ -393,9 +417,48 @@ mod_data_server <- function(id) {
     shiny::observeEvent(input$switch_subject,
       shiny::updateRadioButtons(session, "structure", selected = "subject"))
 
+    # One series per subject but several rows per subject and timepoint: the
+    # rows would be treated as independent repeated observations of one series.
+    dup_series <- shiny::reactive({
+      if (structure() != "subject") return(0L)
+      p <- tryCatch(as.data.frame(prepared()), error = function(e) NULL)
+      if (is.null(p) || !nrow(p)) return(0L)
+      key <- paste(p$patient_id, p$timepoint_num,
+                   if ("trajectory" %in% names(p)) p$trajectory else "")
+      length(unique(key[duplicated(key)]))
+    })
+
+    # Note for the synthetic continuous example, counted from the data so it
+    # always matches the tiles (the example is fixed to units nested in subjects).
+    output$example_note <- shiny::renderUI({
+      if (!identical(source(), "continuous_example")) return(NULL)
+      p <- tryCatch(as.data.frame(prepared()), error = function(e) NULL)
+      n_u <- if (is.null(p)) NA else length(unique(p$clone_id))
+      n_s <- if (is.null(p)) NA else length(unique(p$patient_id))
+      n_a <- if (is.null(p)) NA else length(unique(p$treatment))
+      wk <- if (is.null(p)) NULL else range(p$timepoint_num)
+      shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
+        fontawesome::fa("flask", a11y = "deco"),
+        sprintf(paste(" Synthetic data (not real subjects): %s units nested in %s subjects",
+                      "(about %s per subject), every subject carrying all %s arms, a continuous",
+                      "outcome measured weekly over weeks %s to %s, modelled on the log scale",
+                      "by default."),
+                n_u, n_s, if (is.na(n_u)) NA else round(n_u / n_s), n_a,
+                if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2]),
+        "If models were already fitted in this session it fits on selection;",
+        "otherwise press Fit models.")
+    })
+
     design <- shiny::reactive({
       dc <- design_check(prepared(), structure())
       extra <- list()
+      if (dup_series() > 0)
+        extra[[length(extra) + 1]] <- data.frame(level = "warning", scope = "overall",
+          message = sprintf(paste("'One series per subject' is selected but %d subject-timepoint",
+            "combinations have more than one row. These rows are treated as separate",
+            "observations of the same series (pseudo-replication). If the file holds several",
+            "units per subject, choose 'Units nested in subjects' and map the unit column."),
+            dup_series()), stringsAsFactors = FALSE)
       if (!is.null(guard()))
         extra[[length(extra) + 1]] <- data.frame(level = "warning", scope = "overall",
                                                  message = guard(), stringsAsFactors = FALSE)
@@ -411,7 +474,8 @@ mod_data_server <- function(id) {
     })
 
     output$fit_hint <- shiny::renderUI({
-      if (source() == "example") return(NULL)
+      # The continuous example's own note already says when it fits.
+      if (source() %in% c("example", "continuous_example")) return(NULL)
       shiny::div(class = "small text-muted mt-1",
         "This data source is fitted only when you press Fit models.")
     })
@@ -433,6 +497,19 @@ mod_data_server <- function(id) {
 
     # ---- onboarding: open the mapping after an upload; validation summary ----
     has_file <- shiny::reactive(!is.null(input$file))
+    # Count of accepted Fit presses (read by the fit module). A press with
+    # Upload selected but no file loaded only shows a notification: it is not
+    # counted, so it cannot leave a pending fit that runs later on another source.
+    fit_n <- shiny::reactiveVal(0L)
+    shiny::observeEvent(input$fit, {
+      if (identical(source(), "upload") && !has_file()) {
+        shiny::showNotification(
+          "Load a data file first: choose it under Long-format data file in the Data section.",
+          type = "warning", duration = 6)
+      } else {
+        fit_n(fit_n() + 1L)
+      }
+    }, ignoreInit = TRUE)
     shiny::observeEvent(input$file,
       bslib::accordion_panel_open("map_acc", "colmap", session = session), ignoreInit = TRUE)
 
@@ -465,7 +542,7 @@ mod_data_server <- function(id) {
          drop_patient = drop_patient, design = design, no_clone = no_clone,
          structure = structure, ref_week = ref_week, settings = settings,
          family = family, re_opts = re_opts,
-         fit_click = shiny::reactive(input$fit))
+         fit_click = shiny::reactive(fit_n()))
   })
 }
 

@@ -1,15 +1,34 @@
 /* cyclotraj explorer: small layout and accessibility rules. */
 
-/* Penn logo: full-colour official logo on a small white chip, in both themes
-   (the brand logo is shown on white; never recoloured or filtered). */
-.penn-logo { display: block; box-sizing: content-box; height: 22px; width: auto;
-  background: #fff; padding: 5px 10px; border-radius: 6px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .18), 0 0 0 1px rgba(0, 0, 0, .04); }
-.navbar a:has(> .penn-logo) { display: flex; align-items: center; margin-left: .5rem; }
-.navbar a:has(> .penn-logo):focus-visible { outline: 2px solid #fff; outline-offset: 2px;
-  border-radius: 8px; }
+/* Penn logo: full-colour official logo on a slim white chip, inline in the
+   navbar brand next to "cyclotraj" (the brand logo is shown on white in both
+   themes; never recoloured or filtered). Kept slim so the navbar stays one row. */
+.navbar-brand { display: inline-flex; align-items: center; }
+.navbar-brand .penn-link { display: inline-flex; align-items: center; margin-left: .75rem;
+  padding-left: .75rem; border-left: 1px solid rgba(255, 255, 255, .45); line-height: 1; }
+.penn-logo { display: block; box-sizing: content-box; height: 16px; width: auto;
+  background: #fff; padding: 3px 7px; border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .18); }
+.navbar-brand .penn-link:focus-visible { outline: 2px solid #fff; outline-offset: 2px;
+  border-radius: 6px; }
 [data-bs-theme="dark"] .penn-logo { background: #fff;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 1px 3px rgba(0, 0, 0, .5); }
+/* One-row navbar from 1200px up (below that it collapses to the menu button;
+   see navbar-expand-breakpoint in app.R): tighter tab spacing and a slightly
+   smaller brand (Bootstrap's own 5px link padding is kept). Between 1200 and
+   1399px the "Code" link shows its icon only; the label stays available to
+   screen readers. */
+@media (min-width: 1200px) {
+  .navbar .navbar-nav { column-gap: .125rem; }
+  .navbar .navbar-brand { margin-right: .5rem; font-size: 1.125rem; }
+  .navbar-brand .penn-link { margin-left: .5rem; padding-left: .5rem; }
+  .navbar-brand img[src="favicon.svg"] { height: 20px; }
+  .navbar-brand .penn-logo { height: 14px; padding: 2px 6px; }
+}
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .navbar .code-label { position: absolute; width: 1px; height: 1px; padding: 0;
+    margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+}
 
 /* Info icons: visible focus ring for keyboard users. */
 .info-tip { cursor: help; color: var(--bs-secondary-color); }
@@ -66,3 +85,80 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
   padding: 1.5rem 2rem; border-radius: 8px; max-width: 420px; text-align: center;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .3); }
 #idle-overlay h2 { font-size: 1.25rem; margin-bottom: .5rem; }
+
+/* ---- Sidebar (R/mod_data.R) ------------------------------------------------ */
+/* Fit models stays visible at the top of the scrolling sidebar. `.sidebar` is
+   the scroll container; the sticky row covers what scrolls beneath it. */
+.sidebar-fit-sticky { position: sticky; top: 0; z-index: 5;
+  /* --_sidebar-bg is a translucent tint: lay it over the opaque body colour. */
+  background-color: var(--bs-body-bg);
+  background-image: linear-gradient(var(--_sidebar-bg, transparent), var(--_sidebar-bg, transparent));
+  /* Full sidebar width (cancel the content padding) so nothing shows at the
+     edges; the right padding keeps the button clear of the collapse arrow. */
+  margin: 0 -1.5rem .25rem; padding: .35rem 3.25rem .6rem 1.5rem;
+  border-bottom: 1px solid var(--bs-border-color); }
+.sidebar-fit-sticky .bslib-task-button { font-weight: 600; }
+/* Collapsible sections: denser headers and bodies than the bslib default. */
+.sidebar .sidebar-sections .accordion-button { padding: .5rem .75rem; font-weight: 600; }
+.sidebar .sidebar-sections .accordion-body { padding: .6rem .75rem; }
+.sidebar .sidebar-sections .accordion .accordion-button { font-weight: 500; }
+/* Collapse arrow: opaque and above scrolled content, and the title row keeps
+   clear of it, so labels never run underneath the arrow. */
+.bslib-sidebar-layout > .collapse-toggle { z-index: 6; background-color: var(--bs-body-bg);
+  background-image: linear-gradient(var(--_sidebar-bg, transparent), var(--_sidebar-bg, transparent));
+  border-radius: 50%; }
+.bslib-sidebar-layout > .sidebar > .sidebar-content > .sidebar-title { padding-right: 2rem; }
+/* Info notes: body text on a faint teal tint instead of Bootstrap's cyan
+   (which clashes with the teal theme). Contrast stays well above WCAG AA
+   4.5:1 in both themes; links inside keep the theme's link colour. */
+.alert-info { --bs-alert-color: var(--bs-body-color);
+  --bs-alert-bg: rgba(22, 115, 107, .10); --bs-alert-border-color: rgba(22, 115, 107, .45); }
+[data-bs-theme="dark"] .alert-info { --bs-alert-bg: rgba(79, 179, 169, .14);
+  --bs-alert-border-color: rgba(79, 179, 169, .45); }
+.alert-info .alert-link, .alert-info a { color: var(--bs-link-color); }
+
+/* ---- Overview (R/mod_overview.R) ------------------------------------------- */
+/* One-line summary strip that replaced the four value boxes. */
+.stat-strip { border-left: 4px solid var(--bs-primary); }
+.stat-strip .stat-item { color: var(--bs-secondary-color); }
+.stat-strip .stat-num { font-size: 1.05rem; font-weight: 600; color: var(--bs-body-color); }
+.stat-strip .stat-item .fa, .stat-strip .stat-item svg { color: var(--bs-primary); }
+[data-bs-theme="dark"] .stat-strip .stat-item .fa,
+[data-bs-theme="dark"] .stat-strip .stat-item svg { color: #4FB3A9; }
+/* "Models not fitted yet" card and its Fit button. */
+.not-fitted { border-left-width: 4px !important; }
+.not-fitted .card-body { padding: 1.25rem 1.5rem; }
+.fit-main-btn { font-weight: 600; }
+
+/* Export settings block: wrap long lines instead of cutting them off. */
+#export-settings { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Contrast and focus (WCAG 2.2 AA) -------------------------------------- */
+/* Inactive navbar tabs: Bootstrap's .65 (light) / .55 (dark) white on the teal
+   navbar is 3.4:1 / 2.9:1; .88 gives 4.8:1. The active tab gets an underline
+   so it still stands out. */
+.navbar.navbar-default { --bs-navbar-color: rgba(255, 255, 255, .88);
+  --bs-navbar-hover-color: #fff; --bs-navbar-active-color: #fff; }
+.navbar .nav-link.active { box-shadow: inset 0 -3px 0 #fff; }
+/* Keyboard focus on the teal navbar: Bootstrap's teal ring is invisible there. */
+.navbar .nav-link:focus-visible, .navbar a:focus-visible,
+.navbar bslib-input-dark-mode:focus-visible {
+  box-shadow: none; outline: 2px solid #fff; outline-offset: -4px; border-radius: 4px; }
+/* Focus outline for controls and buttons (the default 25% ring is under 3:1). */
+.btn:focus-visible, .accordion-button:focus-visible, .form-control:focus-visible,
+.form-select:focus-visible, .form-check-input:focus-visible,
+.card-header[tabindex="-1"]:focus-visible {
+  outline: 2px solid #16736B; outline-offset: 2px; }
+.card-header[tabindex="-1"]:focus { outline: 2px solid #16736B; outline-offset: -2px; }
+[data-bs-theme="dark"] :is(.btn, .accordion-button, .form-control, .form-select,
+  .form-check-input, .info-tip):focus-visible,
+[data-bs-theme="dark"] .card-header[tabindex="-1"]:focus { outline-color: #4FB3A9; }
+/* Dark mode: the brand teal is too dark for text, borders and accents on the
+   dark background (2.5-2.9:1); use the lighter teal (5.7-6.6:1). */
+[data-bs-theme="dark"] .btn-outline-primary { --bs-btn-color: #4FB3A9;
+  --bs-btn-border-color: #4FB3A9; --bs-btn-hover-bg: #4FB3A9;
+  --bs-btn-hover-border-color: #4FB3A9; --bs-btn-hover-color: #1D1F21;
+  --bs-btn-active-bg: #4FB3A9; --bs-btn-active-border-color: #4FB3A9;
+  --bs-btn-active-color: #1D1F21; }
+[data-bs-theme="dark"] .stat-strip { border-left-color: #4FB3A9; }
+[data-bs-theme="dark"] .not-fitted { border-color: #4FB3A9 !important; }

@@ -7,7 +7,7 @@ failed_notice <- function(res) {
   f <- res$failed
   if (is.null(f) || !nrow(f)) return(NULL)
   shiny::div(class = "alert alert-warning alert-dismissible fade show mb-2", role = "status",
-    shiny::tags$b(fontawesome::fa("triangle-exclamation"),
+    shiny::tags$b(fontawesome::fa("triangle-exclamation", a11y = "deco"),
                   sprintf(" %d trajectory(ies) could not be fitted and are excluded:", nrow(f))),
     shiny::tags$ul(class = "mb-0", lapply(seq_len(nrow(f)), function(i)
       shiny::tags$li(shiny::tags$b(f$trajectory[i]), ": ", f$reason[i]))),
@@ -23,7 +23,7 @@ verdict_chips <- function(tags, ref, rule) {
   tags <- tags[!is.na(tags$tag), , drop = FALSE]
   rule_txt <- if (identical(rule, "raw")) "unadjusted" else "Holm"
   if (!nrow(tags)) return(shiny::span(class = "text-muted",
-    fontawesome::fa("circle-check"),
+    fontawesome::fa("circle-check", a11y = "deco"),
     sprintf(" No arm differs from %s in either model (%s P < 0.05).",
             arm_label(ref), rule_txt)))
   tags <- order_by_arm(tags, "arm", ref)
@@ -37,7 +37,8 @@ verdict_chips <- function(tags, ref, rule) {
       style = sprintf("background:%s;color:#fff;font-size:0.85rem;", pal[[a]]),
       arm_label(a), ": ", tags$tag[i], " ",
       fontawesome::fa(if (identical(tags$direction[i], "down")) "arrow-down" else "arrow-up",
-                      fill = "#fff"),
+                      fill = "#fff", a11y = "sem",
+                      title = if (identical(tags$direction[i], "down")) "lower" else "higher"),
       sprintf(" (%s)", rule_txt))
   })
   shiny::tagList(
@@ -51,7 +52,7 @@ patient_re_badge <- function(dg) {
   if (!any(dg$singular %in% TRUE | dg$patient_sd_zero %in% TRUE)) return(NULL)
   shiny::span(class = "badge text-bg-warning text-wrap text-start",
               style = "font-size:0.8rem;font-weight:500;",
-              fontawesome::fa("triangle-exclamation"), " ", PATIENT_RE_NOTE)
+              fontawesome::fa("triangle-exclamation", a11y = "deco"), " ", PATIENT_RE_NOTE)
 }
 
 # Info icon with a one-sentence tooltip; keyboard focusable, labelled for
@@ -80,7 +81,7 @@ controls_row <- function(...) {
 
 TIPS <- list(
   sig_rule = "Holm adjusts P values within each model and trajectory; Unadjusted uses raw P values.",
-  omnibus = "The package joint test (Wald chi-square for counts, Satterthwaite F for continuous outcomes) uses the change over time alone; the comparison version also includes the week 0 difference (one more df per arm).",
+  omnibus = "Change over time only is the cyclotraj joint test on each arm's treatment-by-time terms (Wald chi-square for counts, Satterthwaite F for continuous outcomes): df 1 in the continuous-time model and one per post-reference week in difference-in-differences (3 with weeks 0, 3, 6, 9). Level and shape also includes the reference-week difference, adding one df per arm (2 / 4).",
   sensitivity = "Refits every model without the patient random intercept, to check whether conclusions depend on it.",
   structure = "Choose nested when many units (such as clones) are tracked within each subject, or one series per subject when each subject has a single measurement series.",
   ref_week = "The difference-in-differences model measures change from this timepoint, so its effects read week t versus this week.",
