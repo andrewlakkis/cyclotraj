@@ -162,14 +162,8 @@ server <- function(input, output, session) {
   mod_figure3_server("figure3", fit, rule, dark)
   export <- mod_export_server("export", fit, rule, data$settings)
 
-  # The Summary figure is specific to binomial fits (ratios of odds ratios):
-  # hide its tab while a Gaussian analysis is shown.
-  observe({
-    a <- tryCatch(analysis(), error = function(e) NULL)
-    if (is.null(a)) return()
-    if (is_gaussian(a)) nav_hide("main_nav", "figure3", session = session)
-    else nav_show("main_nav", "figure3", session = session)
-  })
+  # The Summary figure tab stays visible for every family: Gaussian fits are
+  # drawn on their own effect scale (plot_figure3()).
 
   # Heatmap tile click (Summary table tab): open Explore on that trajectory.
   observeEvent(summary_tab$jump(), nav_select("main_nav", "explore", session = session))

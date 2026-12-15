@@ -37,11 +37,23 @@ mod_data_ui <- function(id) {
     # The main action, pinned to the top of the scrolling sidebar (www/app.css,
     # .sidebar-fit-sticky). The DOM id must stay `data-fit`: the main-panel
     # Refit buttons click it.
-    # Shown for every source: each dataset fits once automatically, and the
-    # button refits after a setting change (mod_fit.R).
-    shiny::div(class = "sidebar-fit-sticky",
-      bslib::input_task_button(ns("fit"), "Refit", icon = fontawesome::fa("rotate", a11y = "deco"),
-                               label_busy = "Fitting...", class = "w-100")),
+    # Each dataset fits once automatically, so the block is shown only when
+    # Refit would do something: settings changed since the last fit, or the
+    # last fit failed (REFIT_JS, mod_fit.R). It is hidden with nothing loaded,
+    # an incomplete mapping, a fit under way, or up-to-date results.
+    # The sticky class sits on an inner div: a shown conditionalPanel is
+    # `display: contents`, which cannot be sticky.
+    shiny::conditionalPanel(REFIT_JS, shiny::div(class = "sidebar-fit-sticky",
+      shiny::div(class = "alert alert-warning refit-alert small py-2 px-2 mb-0", role = "status",
+        shiny::div(class = "fw-semibold mb-1",
+          fontawesome::fa("triangle-exclamation", a11y = "deco"), " ",
+          # Inline conditionalPanel()s (spans), one message per reason.
+          shiny::tags$span(`data-display-if` = "output['fit-refit'] == 'stale'",
+            `data-ns-prefix` = "", "Settings changed since the last fit."),
+          shiny::tags$span(`data-display-if` = "output['fit-refit'] == 'failed'",
+            `data-ns-prefix` = "", "The last fit failed.")),
+        bslib::input_task_button(ns("fit"), "Refit", icon = fontawesome::fa("rotate", a11y = "deco"),
+                                 label_busy = "Fitting...", class = "w-100")))),
     bslib::accordion(id = ns("sb_acc"), multiple = TRUE,
       open = c("data", "traj", "refs", "inference"),
       class = "sidebar-sections",
@@ -642,6 +654,16 @@ mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NU
           shiny::span(class = "cell-ellipsis", title = v, v))
       if ("patient_id" %in% names(d))
         cols$patient_id <- reactable::colDef(name = "subject_id")
+      # Headers wrap at spaces only: each column is at least as wide as its
+      # header's longest word, so identifiers such as timepoint_num stay whole,
+      # and long headers take two lines at most.
+      for (nm in names(d)) {
+        cd <- cols[[nm]] %||% reactable::colDef()
+        cd$minWidth <- max(cd$minWidth %||% 100,
+                           header_min_width(cd$name %||% nm, max_lines = 2))
+        cd$headerStyle <- reactable::colDef(headerStyle = HEADER_NO_BREAK)$headerStyle
+        cols[[nm]] <- cd
+      }
       reactable::reactable(d, striped = TRUE, compact = TRUE, filterable = TRUE,
         defaultPageSize = 15, showPageSizeOptions = TRUE,
         columns = cols,

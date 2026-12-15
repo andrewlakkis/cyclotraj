@@ -9,7 +9,7 @@
 #
 # A precomputed example fit (data/example_fit.rds) is used whenever its key
 # matches, so the first load is instant.
-# Returns list(analysis, key, stale, state).
+# Returns list(analysis, key, stale, state, refit, ...).
 # =============================================================================
 
 # Load the precomputed example fit; NULL when absent or unreadable.
@@ -127,6 +127,12 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
     output$state <- shiny::reactive(state())
     shiny::outputOptions(output, "state", suspendWhenHidden = FALSE)
 
+    # Why Refit would do something now: "stale", "failed", or "" (hidden).
+    # Read by the sidebar Refit block (REFIT_JS, mod_data.R).
+    refit <- shiny::reactive(refit_reason(state(), isTRUE(stale())))
+    output$refit <- shiny::renderText(refit())
+    shiny::outputOptions(output, "refit", suspendWhenHidden = FALSE)
+
     output$status <- shiny::renderUI({
       st <- state()
       if (st == "no_file") return(shiny::tags$div(class = "small text-muted", "No file loaded."))
@@ -158,14 +164,15 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
           sprintf("%s%s%s", n_trajectories(length(fitted$trajectories)),
                   if (nf) sprintf(", %d failed", nf) else "",
                   if (nc) sprintf(", %d not converged", nc) else "")))
-        if (stale()) lines <- c(lines, list(shiny::br(), shiny::span(class = "text-warning fw-semibold",
-          fontawesome::fa("triangle-exclamation", a11y = "deco"),
-          " Settings changed since the last fit: press Refit to update.")))
+        # The "Settings changed" message sits with the Refit button at the
+        # top of the sidebar (mod_data.R); this line only marks the summary.
+        if (stale()) lines <- c(lines, list(shiny::br(), shiny::span(class = "text-warning-emphasis",
+          "(from the last fit)")))
       }
       shiny::tags$div(class = "small", lines)
     })
 
-    list(analysis = analysis, key = key, stale = stale, state = state,
+    list(analysis = analysis, key = key, stale = stale, state = state, refit = refit,
          template_structure = shiny::reactive(
            if (identical(data$structure_input(), "subject")) "subject" else "nested"),
          family = shiny::reactive(if (is.null(data$family)) "binomial" else data$family()))
@@ -178,6 +185,19 @@ data_re_label <- function(data) {
   re_label(data$structure(), data$drop_patient(),
            if (is.null(data$re_opts)) NULL else data$re_opts(), fam)
 }
+
+# ---- when Refit does something -------------------------------------------------
+# Every dataset fits on its own once ready, so Refit is offered only when it
+# would change something: settings changed since the last fit ("stale") or
+# the last fit failed ("failed"). Otherwise "": nothing loaded, mapping
+# incomplete, a fit under way, or results up to date.
+refit_reason <- function(state, stale = FALSE) {
+  if (identical(state, "failed")) return("failed")
+  if (identical(state, "fitted") && isTRUE(stale)) return("stale")
+  ""
+}
+# JS condition: Refit would do something (output of mod_fit_server("fit")).
+REFIT_JS <- "output['fit-refit'] == 'stale' || output['fit-refit'] == 'failed'"
 
 # ---- shared empty state of the result tabs -----------------------------------
 # JS condition: the current dataset has a fit (output of mod_fit_server("fit")).

@@ -99,10 +99,11 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
     figure3 = {
       tg <- agreement_tags(res$effects, rule)
       sprintf(paste0("Two-row figure across %d trajector%s: observed series with marginal means, ",
-                     "then each arm versus %s as ratios of odds ratios; %d arm and trajectory pairs ",
+                     "then each arm versus %s as %s; %d arm and trajectory pairs ",
                      "differ %s in at least one model."),
               length(res$trajectories), if (length(res$trajectories) == 1) "y" else "ies",
-              ref_lab, sum(!is.na(tg$tag)), rule_phrase(rule))
+              ref_lab, if (gauss) sub("^ratio", "ratios", sub("^difference", "differences", did_q))
+                       else "ratios of odds ratios", sum(!is.na(tg$tag)), rule_phrase(rule))
     })
   gsub(DASH_CLASS, "-", out)
 }

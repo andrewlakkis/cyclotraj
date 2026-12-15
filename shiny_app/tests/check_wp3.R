@@ -110,6 +110,7 @@ shiny::testServer(app, {
   session$flushReact()
   ## upload, no file: empty state with template download
   session$setInputs(`data-source` = "upload")
+  ok(identical(output[["fit-refit"]], ""), "Upload with no file: Refit hidden")
   es <- output[["overview-empty_state"]]
   ok(grepl("Download template", es$html), "empty state renders and contains 'Download template'")
   tp <- output[["overview-dl_template"]]
@@ -128,6 +129,12 @@ shiny::testServer(app, {
   ok(grepl("Validation summary", vh) && grepl("Rows dropped", vh), "validation card on the Data tab before the fit")
   ok(grepl("Explore results", output[["overview-cta"]]$html),
      "upload with a complete mapping fits automatically: Overview CTA is Explore results")
+  ok(identical(output[["fit-refit"]], ""), "upload fitted and up to date: Refit hidden")
+  session$setInputs(`data-drop_patient` = TRUE)
+  ok(identical(output[["fit-refit"]], "stale") && grepl("Refit", output[["overview-stale_note"]]$html),
+     "upload, setting changed: Refit shown (sidebar and Overview banner)")
+  session$setInputs(`data-drop_patient` = FALSE)
+  ok(identical(output[["fit-refit"]], ""), "setting changed back: Refit hidden")
 
   ## back to the example, dark mode
   session$setInputs(`data-source` = "example", dark_mode = "dark")
@@ -183,6 +190,23 @@ ok(any(grepl("run separately for each trajectory", sch, fixed = TRUE)) &&
    "schematic bracket says trajectory, not group")
 ok(!grepl("P = |p = |p < ", ov_html), "Overview UI shows no P values")
 ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD)), "Overview text has no em/en dashes")
+
+## ---- Refit: shown only when it does something -------------------------------------------
+ok(identical(refit_reason("fitted", TRUE), "stale"), "refit_reason: fitted + settings changed -> stale")
+ok(identical(refit_reason("failed", FALSE), "failed") && identical(refit_reason("failed", TRUE), "failed"),
+   "refit_reason: failed fit -> failed")
+for (s in c("no_file", "invalid", "fitting"))
+  for (sl in c(FALSE, TRUE))
+    ok(identical(refit_reason(s, sl), ""), sprintf("refit_reason: %s (stale %s) -> hidden", s, sl))
+ok(identical(refit_reason("fitted", FALSE), ""), "refit_reason: up-to-date fit -> hidden")
+sb_html <- as.character(mod_data_ui("data"))
+blk <- regmatches(sb_html, regexpr('<div[^>]*data-display-if[^>]*>\\s*<div class="sidebar-fit-sticky"', sb_html))
+ok(length(blk) == 1 && grepl("fit-refit", blk, fixed = TRUE),
+   "sidebar Refit block (sticky) is conditional on output fit-refit")
+ok(grepl('id="data-fit"', sb_html, fixed = TRUE) && grepl("alert-warning", sb_html, fixed = TRUE) &&
+   grepl("Settings changed since the last fit.", sb_html, fixed = TRUE) &&
+   grepl("The last fit failed.", sb_html, fixed = TRUE),
+   "sidebar Refit block: task button data-fit beside the warning message")
 
 ## ---- house style ----------------------------------------------------------------------
 files <- list.files("shiny_app", recursive = TRUE, full.names = TRUE,

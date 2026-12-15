@@ -5,7 +5,11 @@
 # non-reference arm versus the reference, ratio of odds ratios (week t vs the
 # reference week) on a log scale: continuous-time line exp(beta * t) with its
 # delta-method band, DiD estimates as points. Significance follows the selected
-# rule. Definitions only.
+# rule. Gaussian fits use their own effect scale (res$scale, as in Explore):
+# ratios of geometric-mean fold changes (log outcome, log axis) or differences
+# in differences (untransformed outcome, linear axis through 0); row A then
+# shows the outcome as measured with the DiD marginal (geometric) means.
+# Definitions only.
 # =============================================================================
 
 # Column headers: name, direction from the pooled observed mean perc by week
@@ -51,20 +55,33 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
   if (!is.null(arms)) non_ref <- intersect(non_ref, arms)
   show_arms <- c(ref, non_ref)
 
+  gauss <- is_gaussian(res)
+  scale <- res_scale(res)
   d <- as.data.frame(res$data)
   d$week <- original_week(res$data)
   if (!"trajectory" %in% names(d)) d$trajectory <- "all"
   d <- d[as.character(d$trajectory) %in% trajs, , drop = FALSE]
-  pos <- d$perc[d$perc > 0]
+  # Row A values: % of the sample (binomial) or the outcome as measured
+  # (Gaussian, untransformed). A log axis needs no negative values.
+  d$val <- if (gauss) d$y_raw else d$perc
+  log_ok <- !any(d$val < 0, na.rm = TRUE)
+  pos <- d$val[is.finite(d$val) & d$val > 0]
   floor_y <- if (length(pos)) 10^floor(log10(min(pos))) / 2 else 0.01
-  d$y_log <- ifelse(d$perc > 0, d$perc, floor_y)
+  d$y_log <- ifelse(d$val > 0, d$val, floor_y)
 
+  # Marginal means of the DiD model: % (binomial), or the outcome-scale mean
+  # (Gaussian; geometric means when the outcome was log-transformed).
   emm <- do.call(rbind, lapply(trajs, function(tv) {
     e <- as.data.frame(res$trajectories[[tv]]$emmeans)
+    if (gauss) {
+      m <- if (!is.null(e$response)) e$response else e$emmean
+      lo <- e$lower.CL; hi <- e$upper.CL
+    } else {
+      m <- 100 * e$prob; lo <- 100 * e$asymp.LCL; hi <- 100 * e$asymp.UCL
+    }
     data.frame(trajectory = tv, treatment = as.character(e$treatment),
                week = as.numeric(as.character(e$timepoint_cat)),
-               fit = 100 * e$prob, lo = 100 * e$asymp.LCL, hi = 100 * e$asymp.UCL,
-               stringsAsFactors = FALSE)
+               fit = m, lo = lo, hi = hi, stringsAsFactors = FALSE)
   }))
   emm <- emm[emm$treatment %in% show_arms, , drop = FALSE]
   dodge_w <- 0.09 * diff(range(d$week)) / max(1, length(show_arms) - 1)
@@ -77,13 +94,26 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
 
   grid_t <- seq(min(d$week), max(d$week), length.out = 61)
   sl <- eff[eff$model == "slope", , drop = FALSE]
+  # Continuous-time line on the effect scale: exp(beta * t) for odds ratios
+  # and ratios of geometric means, beta * t for differences, with the band
+  # beta * t +/- q * se * |t|. q is the critical value of the slope's own CI
+  # (Wald z for binomial fits, Satterthwaite t for Gaussian fits), so the band
+  # at one week from the reference equals the slope CI shown in Explore.
+  ratio <- is_ratio_scale(scale)
+  ef <- if (ratio) exp else identity
   z <- stats::qnorm(0.975)
+  q_of <- function(i) {
+    if (!gauss) return(z)
+    q <- ((if (ratio) log(sl$hi[i]) else sl$hi[i]) - sl$log_or[i]) / sl$se[i]
+    if (is.finite(q) && q > 0) q else z
+  }
   curve <- do.call(rbind, lapply(seq_len(nrow(sl)), function(i) {
     tt <- grid_t - rw
+    q <- q_of(i)
     data.frame(trajectory = sl$trajectory[i], arm = sl$arm[i], week = grid_t,
-               est = exp(sl$log_or[i] * tt),
-               lo = exp(sl$log_or[i] * tt - z * sl$se[i] * abs(tt)),
-               hi = exp(sl$log_or[i] * tt + z * sl$se[i] * abs(tt)),
+               est = ef(sl$log_or[i] * tt),
+               lo = ef(sl$log_or[i] * tt - q * sl$se[i] * abs(tt)),
+               hi = ef(sl$log_or[i] * tt + q * sl$se[i] * abs(tt)),
                sig = sl$sig[i], stringsAsFactors = FALSE)
   }))
   dd <- eff[eff$model == "did", , drop = FALSE]
@@ -118,7 +148,8 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
   lab$n_units[is.na(lab$n_units)] <- 0L
   list(ref = ref, ref_week = rw, headers = hdr, obs = d, floor_y = floor_y, emm = emm,
        curve = curve, did = did, anchor = anchor, labels = lab, tags = tags,
-       arms = show_arms, non_ref = non_ref)
+       arms = show_arms, non_ref = non_ref, gauss = gauss, scale = scale,
+       null = null_of(scale), log_ok = log_ok)
 }
 
 plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_size = 13,
@@ -126,6 +157,9 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   if (is.null(res) || !length(res$trajectories)) return(empty_plot("No fitted trajectories to show.", dark))
   fd <- fig3_data(res, rule, arms)
   ref <- fd$ref; rw <- fd$ref_week
+  gauss <- fd$gauss; scale <- fd$scale; nul <- fd$null
+  ratio <- is_ratio_scale(scale)
+  if (!fd$log_ok) log_y <- FALSE   # negative outcome values: linear axis
   trajs <- fd$headers$trajectory
   n_tr <- length(trajs)
   # Text is fitted to the column width: the on-screen width when drawn in the
@@ -151,9 +185,13 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                                   margin = ggplot2::margin(r = 4))
 
   obs <- fd$obs; obs$trajectory <- ftraj(obs$trajectory)
-  obs$yy <- if (log_y) obs$y_log else obs$perc
+  obs$yy <- if (log_y) obs$y_log else obs$val
   emm <- fd$emm; emm$trajectory <- ftraj(emm$trajectory)
   emm$treatment <- factor(emm$treatment, levels = fd$arms)
+  # A log axis cannot show CI limits at or below zero (an untransformed
+  # Gaussian outcome can have them): they are cut at the floor and the
+  # caption says so.
+  ci_cut <- log_y && any(emm$lo < fd$floor_y, na.rm = TRUE)
   if (log_y) {
     emm$lo <- pmax(emm$lo, fd$floor_y)
   }
@@ -169,7 +207,9 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
     ggplot2::facet_grid(~ trajectory, labeller = ggplot2::as_labeller(hdr_lab)) +
     ggplot2::scale_colour_manual(values = pal, labels = arm_labs, name = NULL, drop = FALSE) +
     ggplot2::scale_x_continuous(breaks = weeks) +
-    ggplot2::labs(x = NULL, tag = "A", y = if (subject) {
+    ggplot2::labs(x = NULL, tag = "A", y = if (gauss) {
+                    paste0(outcome_info(res$data)$name, if (log_y) " (log scale)" else "")
+                  } else if (subject) {
                     if (log_y) "% of cells (log scale)" else "% of cells"
                   } else {
                     if (log_y) "Unit frequency (% of sample, log scale)" else "Unit frequency (% of sample)"
@@ -233,19 +273,31 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
 
   # Shared y range for every arm row (log2), with a small margin: no text is
   # drawn inside the panels.
-  yr <- log2(range(c(cv$lo, cv$hi, dd$lo, dd$hi, 1), na.rm = TRUE, finite = TRUE))
-  yr <- pmin(pmax(yr, -6), 6)
-  span <- max(diff(yr), 1)
-  ylim <- 2^(yr + c(-0.06, 0.06) * span)
-  step <- if (span > 6) 2 else 1
-  ybreaks <- 2^seq(floor(yr[1]), ceiling(yr[2]), by = step)
-  if (span < 2.5) {   # narrow range: add intermediate ratios so the axis has ticks
-    fine <- c(0.25, 1 / 3, 0.5, 2 / 3, 0.8, 1, 1.25, 1.5, 2, 3, 4)
-    ybreaks <- fine[log2(fine) >= yr[1] - 0.1 & log2(fine) <= yr[2] + 0.1]
+  if (ratio) {
+    yr <- log2(range(c(cv$lo, cv$hi, dd$lo, dd$hi, 1), na.rm = TRUE, finite = TRUE))
+    yr <- pmin(pmax(yr, -6), 6)
+    span <- max(diff(yr), 1)
+    ylim <- 2^(yr + c(-0.06, 0.06) * span)
+    step <- if (span > 6) 2 else 1
+    ybreaks <- 2^seq(floor(yr[1]), ceiling(yr[2]), by = step)
+    if (span < 2.5) {   # narrow range: add intermediate ratios so the axis has ticks
+      fine <- c(0.25, 1 / 3, 0.5, 2 / 3, 0.8, 1, 1.25, 1.5, 2, 3, 4)
+      ybreaks <- fine[log2(fine) >= yr[1] - 0.1 & log2(fine) <= yr[2] + 0.1]
+    }
+  } else {
+    # Differences (untransformed Gaussian outcome): linear axis through 0.
+    yr <- range(c(cv$lo, cv$hi, dd$lo, dd$hi, 0), na.rm = TRUE, finite = TRUE)
+    span <- max(diff(yr), 1e-8)
+    ylim <- yr + c(-0.06, 0.06) * span
+    ybreaks <- pretty(yr, n = 5)
   }
   xr <- range(weeks); xpad <- 0.06 * max(diff(xr), 1)
   x_left <- xr[1] - xpad; x_right <- xr[2] + xpad
-  ytitle <- sprintf("Ratio of odds ratios\n(week t vs week %s, log scale)", format(rw))
+  # Row B y title: the DiD effect named as everywhere else in the app
+  # (eff_label(): ratio of odds ratios, ratio of geometric-mean fold changes,
+  # or difference in differences), wrapped to about the panel height.
+  ytitle <- paste0(wrap_px(eff_label(scale, "did"), 0.95 * min(330, W / max(1, n_tr)), base_size),
+                   sprintf("\n(week t vs week %s%s)", format(rw), if (ratio) ", log scale" else ""))
 
   row_plot <- function(a, first, last) {
     col <- arm_pal[[a]]
@@ -259,7 +311,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
     strip_lab[is.na(strip_lab)] <- ""
     names(strip_lab) <- trajs
     ggplot2::ggplot() +
-      ggplot2::geom_hline(yintercept = 1, colour = line_col(dark), linewidth = 0.35) +
+      ggplot2::geom_hline(yintercept = nul, colour = line_col(dark), linewidth = 0.35) +
       ggplot2::geom_ribbon(data = c1, ggplot2::aes(.data$week, ymin = .data$lo, ymax = .data$hi,
                                                    alpha = .data$sig_lab), fill = col) +
       ggplot2::geom_line(data = c1, ggplot2::aes(.data$week, .data$est, linetype = .data$sig_lab),
@@ -272,16 +324,17 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                               colour = col, linewidth = 0.55, alpha = 0.5) +
       ggplot2::geom_point(data = d1, ggplot2::aes(.data$week, .data$or, shape = .data$sig_lab),
                           colour = col, fill = bg_col(dark), size = 2.3, stroke = 0.8) +
-      ggplot2::geom_point(data = an[an$arm == a, , drop = FALSE], ggplot2::aes(.data$week, 1),
+      ggplot2::geom_point(data = an[an$arm == a, , drop = FALSE], ggplot2::aes(.data$week, nul),
                           colour = line_col(dark), shape = 21, fill = bg_col(dark), size = 1.6) +
       ggplot2::facet_grid(~ trajectory, labeller = ggplot2::as_labeller(strip_lab), drop = FALSE) +
       ggplot2::scale_alpha_manual(values = c(sig = 0.30, ns = 0.12), guide = "none") +
       ggplot2::scale_linetype_manual(values = c(sig = "solid", ns = "dashed"), guide = "none") +
       ggplot2::scale_shape_manual(values = sig_shape, guide = "none") +
       ggplot2::scale_x_continuous(breaks = weeks, expand = ggplot2::expansion(0)) +
-      ggplot2::scale_y_continuous(trans = "log2", breaks = ybreaks,
+      (if (ratio) ggplot2::scale_y_continuous(trans = "log2", breaks = ybreaks,
                                   labels = function(x) format(signif(x, 2), drop0trailing = TRUE,
-                                                              trim = TRUE)) +
+                                                              trim = TRUE))
+       else ggplot2::scale_y_continuous(breaks = ybreaks)) +
       ggplot2::coord_cartesian(xlim = c(x_left, x_right), ylim = ylim, expand = FALSE,
                                clip = "on") +
       ggplot2::labs(title = rowlab[[a]], tag = if (first) "B" else NULL,
@@ -297,7 +350,9 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                                                         margin = ggplot2::margin(b = 3)),
                      plot.tag = tag_el, plot.tag.position = "topleft",
                      axis.text = ggplot2::element_text(size = strip_pt * 0.95),
-                     plot.margin = ggplot2::margin(if (first) 14 else 5.5, 5.5, 5.5, 5.5),
+                     # Extra room above row B so its "B" sits clear of row A's
+                     # x axis and y title.
+                     plot.margin = ggplot2::margin(if (first) 26 else 5.5, 5.5, 5.5, 5.5),
                      panel.spacing.x = grid::unit(10, "pt"))
   }
   rowsB <- lapply(seq_along(fd$non_ref), function(i)
@@ -308,7 +363,17 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   # width at the sizes set in the annotation theme below.
   title_pt <- base_size * 1.15; sub_pt <- base_size * 0.92; cap_pt <- base_size * 0.8
   wrap <- function(x, pt) wrap_px(x, W - 30, pt)
-  any_zero <- any(fd$obs$perc == 0)
+  any_zero <- any(fd$obs$val == 0, na.rm = TRUE)
+  floor_txt <- format(signif(fd$floor_y, 2))
+  oi <- outcome_info(res$data)
+  a_txt <- if (gauss) paste0("A:\u00a0observed ", oi$name, " per ", unit_word,
+                             " (grey) with difference-in-differences (DiD) marginal ",
+                             if (identical(oi$type, "log")) "geometric means" else "means",
+                             " per arm and week, 95%\u00a0CI. ")
+           else paste0("A:\u00a0observed ", unit_word, " frequencies (grey) with difference-in-differences (DiD) marginal means per arm and week, 95%\u00a0CI. ")
+  slope_txt <- if (gauss) paste("the", tolower(eff_label(scale, "slope"))) else "the slope OR per week"
+  zero_txt <- if (gauss) "\nZero values are drawn at a floor of %s on the log scale."
+              else "\nZero counts are drawn at a floor of %s%% on the log scale."
   patchwork::wrap_plots(c(list(pA), rowsB), ncol = 1,
                         heights = c(1.6, rep(1, length(rowsB)))) +
     patchwork::plot_layout(axis_titles = "collect") +
@@ -317,20 +382,21 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                               n_tr, if (n_tr == 1) "y" else "ies", arm_label(ref), format(rw)),
                       W - 30, title_pt, TRUE),
       subtitle = wrap(paste0(
-        "A: observed ", unit_word, " frequencies (grey) with difference-in-differences (DiD) marginal means per arm and week, 95% CI. ",
-        "B, one row per arm: that arm versus ", arm_label(ref),
-        ", continuous-time line with delta-method 95% band, DiD points with 95% CI."), sub_pt),
+        a_txt,
+        "B,\u00a0one row per arm: that arm versus ", arm_label(ref),
+        ", continuous-time line with delta-method 95%\u00a0band, DiD points with 95%\u00a0CI."), sub_pt),
       caption = wrap(paste0(
         "Significance: ", if (identical(rule, "raw")) "unadjusted P < 0.05" else
           paste0(HOLM_RULE_TEXT, ", P < 0.05"),
         " (filled / solid = significant, open / dashed = not). Reference arm: ",
-        arm_label(ref), "; reference week: ", format(rw), ". Above each panel in B: ",
-        "the slope OR per week and its P where significant (for DiD-only cells, the significant ",
+        arm_label(ref), "; reference week:\u00a0", format(rw), ". Above each panel in B: ",
+        slope_txt, " and its P where significant (for DiD-only cells, the significant ",
         "week(s)), then the model(s) detecting a difference (both / slope only / DiD only) and the ",
         unit_noun(analysis_structure(res)), " in that arm.",
         if (nzchar(nc_note <- nonconverged_note(res))) paste0("\n", dag, " ", nc_note, ".") else "",
-        if (log_y && any_zero) sprintf("\nZero counts are drawn at a floor of %s%% on the log scale.",
-                           format(signif(fd$floor_y, 2))) else "",
+        if (log_y && any_zero) sprintf(zero_txt, format(signif(fd$floor_y, 2))) else "",
+        if (ci_cut) sprintf(" In A, CI limits below %s are cut at %s on the log scale.",
+                            floor_txt, floor_txt) else "",
         " Model: ", re, "."), cap_pt),
       theme = ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, colour = muted_col(dark),
                                                                   size = cap_pt),
@@ -339,6 +405,17 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                              plot.subtitle = ggplot2::element_text(colour = muted_col(dark),
                                                                    size = sub_pt),
                              plot.background = ggplot2::element_rect(fill = bg_col(dark), colour = NA)))
+}
+
+# Plain-words reading of the row B effect for the "How to read this" panel,
+# on the analysis's effect scale (the y-axis title of row B).
+fig3_effect_gloss <- function(scale = "odds_ratio") {
+  scale <- scale %|0|% "odds_ratio"
+  what <- if (identical(scale, "odds_ratio")) "frequency" else "outcome"
+  nul <- format(null_of(scale))
+  sprintf(paste("In row B, a %s above %s means the %s grew more (or fell less) under that arm",
+                "than under the reference arm since the reference week; below %s, the opposite."),
+          tolower(eff_label(scale, "did")), nul, what, nul)
 }
 
 # On-screen size of the Figure-3 view. A column narrower than 330 px drives the

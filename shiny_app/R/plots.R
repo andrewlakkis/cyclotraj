@@ -54,7 +54,10 @@ text_px <- function(x, pt, bold = FALSE) {
 # Wrap every line of every string to `px` pixels at `pt` points: break at
 # spaces, and split a single word (after a hyphen, underscore or slash only)
 # if it is wider than px on its own.
-# commas = TRUE (short labels) breaks after commas first, so
+# Lines are balanced, not filled greedily: the fewest lines that fit, with the
+# breaks chosen so the lines are as even as possible. So a short last word
+# ("ORs,", "0") is never left alone on a line when a more even split fits.
+# commas = TRUE (short labels) prefers breaks after commas, so
 # "Expanding, peak wk 6" wraps as "Expanding," / "peak wk 6". px = NULL (size
 # unknown, as for downloads) returns x unchanged.
 wrap_px <- function(x, px, pt, bold = FALSE, commas = FALSE) {
@@ -62,27 +65,53 @@ wrap_px <- function(x, px, pt, bold = FALSE, commas = FALSE) {
   px <- max(px, 30)
   wd <- function(s) text_px(s, pt, bold)
   sp <- wd("a a") - wd("aa")
-  greedy <- function(tok) {
-    w <- wd(tok); out <- character(0); cur <- NULL; cw <- 0
-    for (i in seq_along(tok)) {
-      if (is.null(cur)) { cur <- tok[i]; cw <- w[i] }
-      else if (cw + sp + w[i] <= px) { cur <- paste(cur, tok[i]); cw <- cw + sp + w[i] }
-      else { out <- c(out, cur); cur <- tok[i]; cw <- w[i] }
-    }
-    c(out, cur)
-  }
-  # A word wider than px on its own: break after a hyphen, underscore or slash
-  # (packing the pieces greedily); with no such break it stays whole.
-  hard <- function(s) {
+  # Tokens: the words, with a word wider than px split after a hyphen,
+  # underscore or slash (a piece is glued to the one before, no space). A word
+  # with no such break stays whole and may overflow on a line of its own.
+  pieces_of <- function(s) {
     if (wd(s) <= px) return(s)
-    pieces <- strsplit(s, "(?<=[-_/])(?=[^-_/])", perl = TRUE)[[1]]
-    if (length(pieces) < 2) return(s)
-    out <- character(0); cur <- ""
-    for (p in pieces) {
-      if (nzchar(cur) && wd(paste0(cur, p)) > px) { out <- c(out, cur); cur <- p }
-      else cur <- paste0(cur, p)
+    p <- strsplit(s, "(?<=[-_/])(?=[^-_/])", perl = TRUE)[[1]]
+    if (length(p) < 2) s else p
+  }
+  # Balanced breaks: the fewest lines, then the least sum of squared slack
+  # over every line (the last included, so it is not left nearly empty), plus
+  # a penalty for a break that is not after a comma when commas = TRUE.
+  balance <- function(words) {
+    tok <- character(0); glued <- logical(0)
+    for (w in words) {
+      p <- pieces_of(w)
+      tok <- c(tok, p); glued <- c(glued, FALSE, rep(TRUE, length(p) - 1L))
     }
-    c(out, cur)
+    n <- length(tok)
+    if (n < 2) return(tok)
+    tw <- wd(tok)
+    gap <- ifelse(glued, 0, sp)          # space before token i on the same line
+    comma_end <- grepl(",$", tok)
+    pen <- if (commas) (0.45 * px)^2 else 0
+    lines_best <- c(0, rep(Inf, n)); cost_best <- c(0, rep(Inf, n)); from <- integer(n + 1)
+    for (j in seq_len(n)) {
+      w <- 0
+      for (i in j:1) {
+        w <- w + tw[i] + (if (i < j) gap[i + 1] else 0)
+        if (w > px && i < j) break
+        prev_l <- lines_best[i]; if (!is.finite(prev_l)) next
+        c_line <- max(0, px - w)^2 +
+          (if (j < n && !comma_end[j]) pen else 0)
+        l <- prev_l + 1; cst <- cost_best[i] + c_line
+        if (l < lines_best[j + 1] || (l == lines_best[j + 1] && cst < cost_best[j + 1])) {
+          lines_best[j + 1] <- l; cost_best[j + 1] <- cst; from[j + 1] <- i
+        }
+      }
+    }
+    out <- character(0); j <- n
+    while (j > 0) {
+      i <- from[j + 1]
+      seg <- tok[i:j]; g <- glued[i:j]
+      s <- seg[1]
+      for (k in seq_along(seg)[-1]) s <- paste0(s, if (g[k]) "" else " ", seg[k])
+      out <- c(s, out); j <- i - 1
+    }
+    out
   }
   # Never leave punctuation alone on a line: join it to the line above.
   glue_punct <- function(lines) {
@@ -95,9 +124,9 @@ wrap_px <- function(x, px, pt, bold = FALSE, commas = FALSE) {
   }
   one_line <- function(l) {
     if (!nzchar(l) || wd(l) <= px) return(l)
-    parts <- if (commas) greedy(strsplit(l, "(?<=,) ", perl = TRUE)[[1]]) else l
-    glue_punct(unlist(lapply(parts, function(p) if (wd(p) <= px) p else
-      unlist(lapply(greedy(strsplit(p, " ", fixed = TRUE)[[1]]), hard)))))
+    words <- strsplit(l, " ", fixed = TRUE)[[1]]
+    words <- words[nzchar(words)]
+    glue_punct(balance(words))
   }
   out <- vapply(as.character(x), function(s) {
     if (is.na(s) || !nzchar(s)) return(s)

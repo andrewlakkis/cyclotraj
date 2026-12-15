@@ -19,14 +19,13 @@ mod_explore_ui <- function(id) {
     value = "explore",
     fit_gated(ns,
     shiny::uiOutput(ns("failed")),
-    bslib::layout_columns(
-      fill = FALSE, col_widths = c(4, 8),
-      bslib::card(bslib::card_body(shiny::uiOutput(ns("traj_ui")), class = "py-2",
-                                   fillable = FALSE)),
-      bslib::card(bslib::card_body(shiny::uiOutput(ns("verdict")),
-                                   shiny::uiOutput(ns("badge")), class = "py-2",
-                                   fillable = FALSE))),
-    bslib::navset_card_tab(
+    bslib::card(class = "explore-verdict-card",
+      bslib::card_body(shiny::uiOutput(ns("verdict")), shiny::uiOutput(ns("badge")),
+                       class = "py-2", fillable = FALSE)),
+    # The trajectory picker sits in the tab header (right of the sub-tabs), and
+    # the header is sticky (app.css .explore-card), so both stay in view on
+    # long pages.
+    htmltools::tagAppendAttributes(class = "explore-card", bslib::navset_card_tab(
       id = ns("subtab"), full_screen = TRUE,
       bslib::nav_panel(tab_title("Fits", TIPS$fits), value = "fits",
         icon = fontawesome::fa("chart-area"),
@@ -107,7 +106,9 @@ mod_explore_ui <- function(id) {
         reactable::reactableOutput(ns("tbl_diag")),
         shiny::uiOutput(ns("fit_warnings")),
         shiny::h6(class = "mt-3", "Design check"),
-        reactable::reactableOutput(ns("tbl_design"))))))
+        reactable::reactableOutput(ns("tbl_design"))),
+      bslib::nav_spacer(),
+      bslib::nav_item(shiny::uiOutput(ns("traj_ui"), class = "explore-traj"))))))
 }
 
 mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactive(FALSE),
@@ -153,16 +154,19 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
 
     output$traj_ui <- shiny::renderUI({
       av <- available(); r <- res()
-      if (!length(av)) return(shiny::helpText("No trajectory could be fitted."))
+      # Compact, one line: it sits in the sticky tab header.
+      note <- function(txt) shiny::span(class = "small text-muted", txt)
+      if (!length(av)) return(note("No trajectory could be fitted."))
       if (!"trajectory" %in% names(r$data))
-        return(shiny::helpText("No trajectory column; the whole dataset is analysed as one trajectory."))
+        return(note(label_tip("One trajectory",
+          "No trajectory column; the whole dataset is analysed as one trajectory.")))
       cur <- shiny::isolate(selected())
-      shiny::tagList(
-        shiny::tags$label(class = "form-label fw-bold", `for` = ns("traj"),
+      shiny::div(class = "explore-traj-row",
+        shiny::tags$label(class = "form-label fw-bold mb-0", `for` = ns("traj"),
                           fontawesome::fa("chart-line", a11y = "deco"), " Trajectory"),
-        shiny::selectInput(ns("traj"), NULL, av, width = "100%", selectize = FALSE,
+        shiny::selectInput(ns("traj"), NULL, av, width = "11rem", selectize = FALSE,
                            selected = if (isTRUE(cur %in% av)) cur else av[1]),
-        if (nrow(r$failed)) shiny::helpText(class = "small", sprintf(
+        if (nrow(r$failed)) info_tip(sprintf(
           "Not fitted, so not listed: %s.", paste(r$failed$trajectory, collapse = ", "))))
     })
 

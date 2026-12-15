@@ -84,6 +84,22 @@ num_coldef <- function(header, digits = 3, tip = NULL) {
                     cell = function(v) if (is.na(v)) "NA" else formatC(v, format = "f", digits = digits))
 }
 
+# Minimum column width (px) that fits the longest word of a header on one line
+# (bold 0.9rem, about 8.4 px a character, plus the 9 px cell padding each
+# side), so headers wrap only at spaces and never break inside a word or an
+# identifier such as timepoint_num. `floor` keeps narrow headers usable;
+# `max_lines` (optional) also widens long multi-word headers to wrap onto
+# about that many lines at most.
+header_min_width <- function(header, floor = 60, max_lines = NULL) {
+  header <- as.character(header)
+  words <- strsplit(header, "\\s+")[[1]]
+  chars <- max(nchar(words), 0L)
+  if (!is.null(max_lines)) chars <- max(chars, ceiling(nchar(header) / max_lines))
+  max(floor, ceiling(8.4 * chars + 22))
+}
+# Header style that wraps only at spaces (pair with header_min_width()).
+HEADER_NO_BREAK <- list(overflowWrap = "normal", wordBreak = "normal", hyphens = "none")
+
 # Drop columns that carry no information (all infinite, e.g. asymptotic df = Inf).
 drop_inf_cols <- function(df) {
   keep <- vapply(df, function(v) !(is.numeric(v) && length(v) && all(is.infinite(v))), logical(1))
@@ -324,25 +340,28 @@ diag_reactable <- function(df, dark = FALSE) {
   yn <- function(v) if (isTRUE(v)) "yes" else if (isFALSE(v)) "no" else "NA"
   gauss <- "sd_residual" %in% names(df)
   # Gaussian fits have three more columns: narrower minimum widths and short
-  # headers keep the table within its card (about 900 px) without breaking
-  # words; long cells wrap at spaces.
+  # headers keep the table close to its card (about 900 px); every header is
+  # at least as wide as its longest word (header_min_width), so no header is
+  # clipped or broken inside a word; long cells wrap at spaces.
+  mw <- function(header, w) max(w, header_min_width(header))
   sd_coldef <- function(header) reactable::colDef(name = header, align = "right",
-    minWidth = if (gauss) 85 else 100,
+    minWidth = mw(header, if (gauss) 85 else 100),
     cell = function(v) if (is.na(v)) "not in model" else formatC(v, format = "f", digits = 4))
+  obs_head <- if (gauss) "Obs." else "Observations"
   app_reactable(df, dark = dark, columns = list(
-    Model = reactable::colDef(minWidth = if (gauss) 125 else 150),
-    Observations = reactable::colDef(name = if (gauss) "Obs." else "Observations",
-                                     align = "right", minWidth = if (gauss) 55 else 100),
-    Converged = reactable::colDef(cell = yn, minWidth = if (gauss) 98 else 100),
-    Singular = reactable::colDef(cell = yn, minWidth = if (gauss) 82 else 100),
+    Model = reactable::colDef(minWidth = if (gauss) 120 else 150),
+    Observations = reactable::colDef(name = obs_head, align = "right",
+                                     minWidth = mw(obs_head, if (gauss) 55 else 100)),
+    Converged = reactable::colDef(cell = yn, minWidth = mw("Converged", if (gauss) 98 else 100)),
+    Singular = reactable::colDef(cell = yn, minWidth = mw("Singular", if (gauss) 82 else 100)),
     sd_clone = sd_coldef(if (gauss) "SD unit intercept (model scale)" else "SD unit (log odds)"),
     sd_patient = sd_coldef(if (gauss) "SD subject intercept (model scale)" else "SD subject (log odds)"),
-    sd_residual = reactable::colDef(name = "Residual SD", align = "right", minWidth = 80,
+    sd_residual = reactable::colDef(name = "Residual SD", align = "right",
+      minWidth = mw("Residual SD", 80),
       cell = function(v) if (is.na(v)) "NA" else formatC(v, format = "f", digits = 4)),
-    re_formula = reactable::colDef(name = "Random effects", minWidth = 160),
+    re_formula = reactable::colDef(name = "Random effects", minWidth = 130),
     Messages = reactable::colDef(minWidth = if (gauss) 100 else 220)),
-    defaultColDef = reactable::colDef(headerStyle = list(overflowWrap = "normal",
-                                                         wordBreak = "normal")))
+    defaultColDef = reactable::colDef(headerStyle = HEADER_NO_BREAK))
 }
 
 # Warnings under the diagnostics table. lme4 reports a singular fit as a

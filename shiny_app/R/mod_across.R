@@ -63,12 +63,13 @@ mod_across_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
                                             width = 8, height = 5,
                                             dpi = 150, bg = "white"))
 
+    # The reading hint (which side means a faster rise, what the text labels
+    # mean) is the plot's own subtitle, so it also travels with the PNG; the
+    # caption only spells out the DiD abbreviation used in those labels.
     output$caption <- shiny::renderUI({
       res <- fit$analysis()
       shiny::tagList(
-        shiny::div(class = "small text-muted mb-1", sprintf(
-          "Right of %s: rises faster than %s. Filled points: significant. Text: model that differs (DiD = difference-in-differences).",
-          format(null_of(res_scale(res))), arm_label(levels(res$data$treatment)[1]))),
+        shiny::div(class = "small text-muted mb-1", "DiD: difference-in-differences."),
         convergence_note_ui(res))
     })
   })

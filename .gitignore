@@ -26,3 +26,6 @@ Thumbs.db
 *.swp
 .vscode/
 .idea/
+
+# stray graphics device output from scripts/tests
+Rplots.pdf

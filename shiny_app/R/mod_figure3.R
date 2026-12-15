@@ -15,7 +15,8 @@ mod_figure3_ui <- function(id) {
       bslib::card_body(
         how_to_read(
           shiny::p("Row A: observed series and marginal means by arm. Row B: each arm",
-            "versus the reference; filled points are significant.")),
+            "versus the reference; filled points are significant.",
+            shiny::textOutput(ns("gloss"), inline = TRUE))),
         controls_row(
           shiny::uiOutput(ns("arms_ui")),
           bslib::input_switch(ns("log_y"), "Log scale (y)", TRUE)),
@@ -50,6 +51,12 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
     non_ref <- shiny::reactive(setdiff(arm_display_order(levels(res()$data$treatment), ref()), ref()))
 
     output$failed <- shiny::renderUI(failed_notice(res()))
+    # One plain-words sentence on the row B effect, on the fit's own scale.
+    output$gloss <- shiny::renderText({
+      r <- tryCatch(res(), error = function(e) NULL)
+      fig3_effect_gloss(if (is.null(r)) "odds_ratio" else res_scale(r))
+    })
+    shiny::outputOptions(output, "gloss", suspendWhenHidden = FALSE)
 
     output$arms_ui <- shiny::renderUI({
       a <- non_ref()
@@ -67,12 +74,24 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       if (is.null(v) || !length(keep)) a else keep
     })
     log_y <- shiny::reactive(if (is.null(input$log_y)) TRUE else isTRUE(input$log_y))
+    # The log axis defaults by effect scale: off for an untransformed Gaussian
+    # outcome (its marginal-mean CIs can reach below zero), on otherwise. Only
+    # a change of scale resets it, so the user's choice survives refits.
+    last_scale <- shiny::reactiveVal(NULL)
+    shiny::observe({
+      r <- tryCatch(res(), error = function(e) NULL)
+      shiny::req(r)
+      sc <- res_scale(r)
+      if (!identical(sc, shiny::isolate(last_scale()))) {
+        last_scale(sc)
+        bslib::update_switch("log_y", value = !identical(sc, "difference"), session = session)
+      }
+    })
 
     build <- function(dk) {
       shiny::req(length(res()$trajectories) > 0)
-      # The summary figure is built for binomial fits (ratios of odds ratios);
-      # the tab is hidden for Gaussian fits.
-      shiny::req(!is_gaussian(res()))
+      # Binomial and Gaussian fits alike: row B uses the analysis's effect
+      # scale (res$scale), as Explore does.
       plot_figure3(res(), rule(), arms = arms(), log_y = log_y(), base_size = 13, dark = dk)
     }
     fig <- shiny::reactive(build(FALSE))

@@ -137,15 +137,23 @@ shiny::testServer(app, {
   ok(inherits(e, "shiny.silent.error"), "nonexistent trajectory is a silent req")
   ok(fit_count() <= 1, "no extra fits after interaction")
 
+  ## Refit is offered only when it does something (fit$refit, output fit-refit)
+  ok(identical(fit$refit(), "") && identical(output[["fit-refit"]], ""),
+     "Refit hidden: example fitted and up to date")
+
   ## sensitivity switch: marks the fit stale; Refit refits once live
   n0 <- fit_count()
   session$setInputs(`data-drop_patient` = TRUE)
   ok(isTRUE(fit$stale()) && fit_count() == n0 && !isTRUE(analysis()$drop_patient),
      "setting change marks the fit stale without refitting")
+  ok(identical(fit$refit(), "stale") && identical(output[["fit-refit"]], "stale"),
+     "Refit shown: settings changed since the last fit")
+  ok(grepl("from the last fit", output[["fit-status"]]$html), "stale: sidebar status marks the last fit")
   session$setInputs(`data-fit` = 1)
   a2 <- analysis()
   ok(fit_count() == n0 + 1 && isTRUE(a2$drop_patient) && length(a2$trajectories) == 6,
      "drop_patient refits once live after Refit")
+  ok(identical(fit$refit(), ""), "Refit hidden again once the results are up to date")
   session$setInputs(`data-drop_patient` = FALSE, `data-fit` = 2)
   invisible(analysis())
   ok(fit_count() == n0 + 1 && !isTRUE(fit$stale()), "switching back uses the cache / precomputed fit")
@@ -155,6 +163,8 @@ shiny::testServer(app, {
   session$setInputs(sig_rule = "raw", `data-drop_patient` = TRUE)
   session$setInputs(`data-source` = "upload")
   ok(identical(fit$state(), "no_file"), "Upload with no file: state no_file")
+  ok(identical(fit$refit(), "") && identical(output[["fit-refit"]], ""),
+     "Refit hidden: Upload with no file")
   for (o in c("explore-nofit", "across-nofit", "summary-nofit", "figure3-nofit", "export-nofit",
               "datatab-nofit"))
     ok(grepl("Upload a data file", output[[o]]$html), paste(o, "shows the upload card"))
@@ -175,12 +185,14 @@ shiny::testServer(app, {
   r_up <- analysis()
   ok(identical(names(r_up$trajectories), "all") && fit_count() == n1 + 1,
      "upload: a complete mapping fits automatically, once")
+  ok(identical(fit$refit(), ""), "Refit hidden: upload auto-fitted and up to date")
   ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["summary-heatmap"]]; TRUE },
                      error = function(e) FALSE)), "upload outputs render")
   ## duplicate mapping is a blocking, plain-language error
   session$setInputs(`data-c_total` = "count")
   e <- tryCatch(data$prepared(), error = function(e) conditionMessage(e))
   ok(is.character(e) && grepl("more than one field", e), "duplicate mapping blocked with a message")
+  ok(identical(fit$refit(), ""), "Refit hidden: invalid column mapping")
   ## patient-level data: clone '(none)'
   session$setInputs(`data-c_total` = "total", `data-c_clone` = "(none)")
   ok(isTRUE(data$no_clone()) && isTRUE(data$drop_patient()), "clone (none) drops the clone level")

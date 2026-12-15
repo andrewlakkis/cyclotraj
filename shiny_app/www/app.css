@@ -190,6 +190,32 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
   --bs-btn-active-color: #1D1F21; }
 
 
+/* ---- Explore (R/mod_explore.R) --------------------------------------------- */
+/* The tab header (sub-tabs + trajectory picker) sticks to the top of the
+   scrolling main panel, just under the navbar. A card scrolls its own content
+   (overflow: auto), which would trap the sticky header, so the card lets it
+   through except in full-screen mode (where the card itself scrolls). The
+   header gets an opaque background: the theme's translucent cap tint laid
+   over the card colour, in light and dark. */
+.explore-card[data-full-screen="false"] { overflow: visible; }
+/* Negative top: the main panel's own top padding (bslib --_padding) would
+   otherwise leave a strip of scrolled content showing above the header. */
+.explore-card > .card-header { position: sticky; top: calc(-1 * var(--_padding, 1.5rem)); z-index: 5;
+  background-color: var(--bs-card-bg, var(--bs-body-bg));
+  background-image: linear-gradient(var(--bs-card-cap-bg, transparent), var(--bs-card-cap-bg, transparent)); }
+.explore-card[data-full-screen="false"] > .card-header {
+  box-shadow: 0 1px 0 var(--bs-border-color-translucent); }
+.explore-card[data-full-screen="true"] > .card-header { top: 0; }
+.explore-card > .card-header .bslib-nav-item { align-self: center; }
+.explore-traj-row { display: flex; align-items: center; flex-wrap: nowrap; gap: .5rem;
+  padding: .15rem 0 .15rem .5rem; }
+.explore-traj-row label { white-space: nowrap; }
+.explore-traj-row .form-group, .explore-traj-row .shiny-input-container { margin-bottom: 0; }
+.explore-traj-row .form-select { padding-top: .25rem; padding-bottom: .25rem; }
+/* Room under the last table row for the full-screen (expand) button, which
+   sits at the card's bottom-right corner, over the "< 0.05" key otherwise. */
+.explore-card > .tab-content { padding-bottom: 2rem; }
+
 /* Export: methods paragraph shows its first lines until "Show all". */
 .methods-clamp { display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3;
   -webkit-box-orient: vertical; overflow: hidden; }

@@ -149,7 +149,7 @@ TIPS <- list(
   tables = "Every numeric result for this trajectory, with a CSV download of the table shown.",
   convergence = "lme4 flagged this fit in its convergence checks, so its estimates and P values may be unreliable.",
   diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this trajectory. Converged is recomputed: a 'boundary (singular) fit' message alone is not a convergence failure.",
-  figure3 = "A two-row publication-style figure (fitted trajectories over a significance grid) rebuilt from the current fit."
+  figure3 = "Row A: observed series and model means by arm. Row B: how much more each arm changed since the reference week than the reference arm did (1, or 0 for differences, = the same change)."
 )
 
 about_panel <- function() {

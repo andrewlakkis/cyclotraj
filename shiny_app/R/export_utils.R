@@ -429,7 +429,7 @@ write_export_figures <- function(res, rule, dir) {
   }
   for (m in c("continuous", "did"))
     both(plot_omnibus_heatmap(res, m, "int", rule), paste0("heatmap_", m), 8, 5.2)
-  if (length(res$trajectories) && !is_gaussian(res)) {
+  if (length(res$trajectories)) {
     p3 <- plot_figure3(res, rule)
     sz <- fig3_size(length(res$trajectories), nlevels(res$data$treatment) - 1)
     both(p3, "summary_figure", sz[["width"]], sz[["height"]], dpi = 300)

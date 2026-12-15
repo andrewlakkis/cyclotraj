@@ -76,7 +76,7 @@ ok(identical(title_col(p_all, 4), title_col(p_sub, 3)), "arm_D row colour identi
 ok(identical(p_all[[1]]$labels$tag, "A"), "row A is tagged 'A' on the plot")
 ok(identical(p_all[[2]]$labels$tag, "B"), "first arm row is tagged 'B' on the plot")
 ok(is.null(p_all[[3]]$labels$tag), "later arm rows carry no extra tag")
-sub_txt <- p_all$patches$annotation$subtitle
+sub_txt <- gsub("[\n\u00a0]", " ", p_all$patches$annotation$subtitle)   # wrapping is incidental
 ok(grepl("^A: ", sub_txt) && grepl("B, one row per arm", sub_txt), "subtitle names rows A and B")
 for (i in 2:4) {
   geoms <- vapply(p_all[[i]]$layers, function(l) class(l$geom)[1], character(1))
@@ -127,4 +127,133 @@ ui <- as.character(htmltools::renderTags(mod_figure3_ui("figure3"))$html)
 ok(grepl("fig3-wrap", ui, fixed = TRUE) && grepl("fig3-nav fig3-right", ui, fixed = TRUE),
    "narrow cards: the scrolling figure has a scroll cue (edge fade and chevron button)")
 ok(grepl("fig3Cue", js, fixed = TRUE), "plot_size.js toggles the scroll cue")
+
+## ---- 5. row B spacing, plain-words gloss ------------------------------------------
+top_pt <- function(p) grid::convertUnit(p$theme$plot.margin[1], "pt", valueOnly = TRUE)
+ok(top_pt(p_all[[2]]) >= 20 && top_pt(p_all[[3]]) < 10,
+   "the first arm row (tag B) has extra room above it; later rows do not")
+gl <- fig3_effect_gloss("odds_ratio")
+ok(grepl("ratio of odds ratios above 1", gl) && grepl("reference arm", gl) &&
+   lengths(regmatches(gl, gregexpr("[.;] [A-Z]", gl))) == 0 && !grepl(DASH_CLASS, gl),
+   "How to read: one plain-words sentence on the ratio of odds ratios")
+ok(grepl("difference in differences above 0", fig3_effect_gloss("difference")) &&
+   grepl("geometric-mean fold changes above 1", fig3_effect_gloss("ratio")),
+   "How to read: the gloss follows the Gaussian effect scale")
+ui_txt <- paste(readLines("shiny_app/R/mod_figure3.R"), collapse = "\n")
+ok(grepl('textOutput(ns("gloss")', ui_txt, fixed = TRUE), "the gloss sits in the existing How to read panel")
+
+## ---- 6. Gaussian (continuous) outcomes ------------------------------------------------
+app_txt <- paste(readLines("shiny_app/app.R"), collapse = "\n")
+ok(!grepl('nav_hide("main_nav", "figure3"', app_txt, fixed = TRUE),
+   "the Summary figure tab is not hidden for Gaussian fits")
+ok(!grepl("req(!is_gaussian", ui_txt, fixed = TRUE), "the Summary figure renders for Gaussian fits")
+raw_g <- cyclotraj::read_example_data("continuous")
+g1 <- function(tf) {
+  p <- prepare_for_app(raw_g, CONTINUOUS_EXAMPLE_COLS, treatment_ref = "ctrl", family = "gaussian",
+                       transform = tf, offset = 1)
+  p <- p[p$trajectory == "G1", , drop = FALSE]; p$trajectory <- droplevels(p$trajectory)
+  enrich_analysis(safe_run_analysis(p))
+}
+for (tf in c("log", "none")) {
+  rg <- g1(tf)
+  sc <- res_scale(rg)
+  ok(identical(sc, if (tf == "log") "ratio" else "difference"), sprintf("%s outcome: scale %s", tf, sc))
+  fg <- fig3_data(rg, "holm")
+  sl <- rg$effects[rg$effects$model == "slope", , drop = FALSE]
+  # Band at one week from the reference = the slope CI of Explore and the tables.
+  for (a in sl$arm) {
+    cv <- fg$curve[fg$curve$arm == a, , drop = FALSE]
+    i <- which.min(abs(cv$week - 1))
+    s1 <- sl[sl$arm == a, ]
+    ok(abs(cv$week[i] - 1) < 1e-9 &&
+       isTRUE(all.equal(c(cv$est[i], cv$lo[i], cv$hi[i]), c(s1$or, s1$lo, s1$hi), tolerance = 1e-6)),
+       sprintf("%s outcome, %s: row B line and band at week 1 equal the slope effect and CI", tf, a))
+  }
+  dd <- rg$effects[rg$effects$model == "did", , drop = FALSE]
+  ok(isTRUE(all.equal(sort(fg$did$or), sort(dd$or))), sprintf("%s outcome: DiD points are the DiD effects", tf))
+  e <- as.data.frame(rg$trajectories$G1$emmeans)
+  ok(isTRUE(all.equal(sort(fg$emm$fit), sort(if (tf == "log") e$response else e$emmean))),
+     sprintf("%s outcome: row A means are the outcome-scale marginal means", tf))
+  pg <- plot_figure3(rg, "holm", width_px = 1000)
+  ok(inherits(pg, "patchwork"), sprintf("%s outcome: Summary figure builds", tf))
+  ytl <- pg[[2]]$labels$y
+  ok(grepl(sub(" .*", "", eff_label(sc, "did")), ytl) && !grepl("odds", ytl),
+     sprintf("%s outcome: row B axis names the Explore DiD effect (%s)", tf, gsub("\n", " ", ytl)))
+  ok(identical(pg[[2]]$layers[[1]]$aes_params$yintercept %||% pg[[2]]$layers[[1]]$data$yintercept,
+               null_of(sc)), sprintf("%s outcome: no-difference line at %s", tf, null_of(sc)))
+  is_log2 <- identical(pg[[2]]$scales$get_scales("y")$trans$name, "log-2")
+  ok(is_log2 == (tf == "log"), sprintf("%s outcome: row B axis %s", tf, if (tf == "log") "log" else "linear"))
+  ok(!grepl("odds", pg$patches$annotation$caption) && !grepl("OR per week", pg$patches$annotation$caption),
+     sprintf("%s outcome: caption names no odds ratios", tf))
+  ok(grepl("volume", pg[[1]]$labels$y), sprintf("%s outcome: row A axis names the outcome", tf))
+  tmp_g <- tempfile(fileext = ".png")
+  save_figure3(pg, tmp_g, 1, 2, "png")
+  ok(file.size(tmp_g) > 10000, sprintf("%s outcome: Summary figure exports", tf))
+  ok(!grepl("odds", plot_alt_text("figure3", rg)), sprintf("%s outcome: alt text names no odds ratios", tf))
+}
+# Negative outcome values: the log switch falls back to a linear axis.
+rn <- g1("none"); rn$data$y_raw[1] <- -5
+pn <- plot_figure3(rn, "holm", log_y = TRUE, width_px = 1000)
+ok(!grepl("log", pn[[1]]$labels$y), "negative outcome values: row A stays on a linear axis")
+# Untransformed outcome on a log axis: CI limits below the floor are cut there,
+# and the caption says so; on a linear axis, or for binomial fits, it does not.
+rz <- enrich_analysis(safe_run_analysis(prepare_for_app(raw_g, CONTINUOUS_EXAMPLE_COLS,
+        treatment_ref = "ctrl", family = "gaussian", transform = "none", offset = 1)))
+ez <- fig3_data(rz, "holm")
+ok(any(ez$emm$lo < ez$floor_y), "untransformed continuous example: some CI limits fall below the log floor")
+cap_of <- function(p) gsub("[\n\u00a0]", " ", p$patches$annotation$caption)
+ok(grepl("CI limits below .* are cut at", cap_of(plot_figure3(rz, "holm", log_y = TRUE, width_px = 1000))),
+   "untransformed outcome, log axis: caption notes CI limits cut at the floor")
+ok(!grepl("are cut at", cap_of(plot_figure3(rz, "holm", log_y = FALSE, width_px = 1000))),
+   "untransformed outcome, linear axis: no cut note")
+ok(!grepl("are cut at", cap_of(p_all)), "binomial fit: no cut note")
+ok(grepl('update_switch("log_y", value = !identical(sc, "difference")', ui_txt, fixed = TRUE),
+   "Summary figure: the log switch defaults off for an untransformed outcome")
+# Labels stay with their values when wrapped.
+for (w in c(900, 1000, 1100, 1290)) {
+  pw <- plot_figure3(rz, "holm", log_y = FALSE, width_px = w)
+  an <- pw$patches$annotation
+  ok(!grepl("week:\n", an$caption, fixed = TRUE) && !grepl("95%\n", an$subtitle, fixed = TRUE),
+     sprintf("at %d px: 'week:' and '95%%' stay with their values", w))
+}
+
+## ---- 7. wrapping: balanced lines, no orphaned last word -----------------------------
+did_t <- "Difference-in-differences (DiD): ratio of ORs, week t vs week 0"
+for (px in seq(180, 420, by = 10)) {
+  l <- strsplit(wrap_px(did_t, px, 9.6, TRUE, commas = TRUE), "\n", fixed = TRUE)[[1]]
+  ok(!any(l %in% c("ORs,", "0", "week 0", "t", "vs")) && all(text_px(l, 9.6, TRUE) <= px | !grepl(" ", l)),
+     sprintf("forest DiD title at %d px: %s", px, paste(l, collapse = " | ")))
+}
+w2 <- strsplit(wrap_px("Expanding, peak wk 6", 90, 11, TRUE, commas = TRUE), "\n", fixed = TRUE)[[1]]
+ok(identical(w2, c("Expanding,", "peak wk 6")), "commas = TRUE still prefers the break after the comma")
+ok(identical(wrap_px("short", 500, 12), "short") && is.null(wrap_px(NULL, 100, 12)) &&
+   identical(wrap_px("a b", NULL, 12), "a b"), "wrap_px: fitting text, NULL text and unknown width unchanged")
+# Every title and subtitle of the app's plots, at plot widths of 1024 and 1290 px
+# windows: the last line is never a lone short word when the text has 4+ words.
+lone <- function(s) {
+  if (is.null(s)) return(FALSE)
+  any(vapply(strsplit(as.character(s), "\n\n", fixed = TRUE)[[1]], function(par) {
+    l <- strsplit(par, "\n", fixed = TRUE)[[1]]
+    length(l) > 1 && !grepl(" ", l[length(l)]) && nchar(l[length(l)]) <= 5 &&
+      length(strsplit(par, "[ \n]")[[1]]) >= 4
+  }, logical(1)))
+}
+tv <- names(res$trajectories)[1]; tr <- res$trajectories[[tv]]
+sub_d <- droplevels(res$data[res$data$trajectory == tv, ])
+eff1 <- res$effects[res$effects$trajectory == tv, ]
+for (w in c(420, 500, 640, 700, 820, 960, 1000, 1200)) {
+  ps <- list(heat = plot_omnibus_heatmap(res, "did", width_px = w),
+             fit = plot_fit(sub_d, tr$did, "Difference-in-differences model: fitted frequency", width_px = w),
+             forest = plot_forest_vs_ref(eff1, "arm_A", width_px = w),
+             didwk = plot_did_by_week(eff1, "arm_A", width_px = w),
+             emm = plot_emm(tr, width_px = w),
+             across = plot_arm_across(res, "arm_B", width_px = w))
+  for (nm in names(ps)) {
+    L <- ps[[nm]]$labels
+    strips <- tryCatch(unlist(lapply(ggplot2::ggplot_build(ps[[nm]])$layout$layout,
+                                     function(x) if (is.factor(x)) as.character(x))), error = function(e) NULL)
+    bad <- Filter(lone, c(list(L$title, L$subtitle, L$caption, L$x), as.list(grep("^DiD|^Diff|^Cont", strips, value = TRUE))))
+    ok(!length(bad), sprintf("%s at %d px: no orphaned last word in titles", nm, w))
+  }
+}
 cat("all Summary figure checks passed\n")
