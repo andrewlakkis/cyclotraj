@@ -54,10 +54,10 @@ In navigation order:
    sentence, the pipeline schematic (`www/pipeline.svg`, built from
    `tools/pipeline_schematic.tex`) and one button chosen by state:
    **Explore the example** or **Explore results** once fitted (opens Explore), a
-   "Fitting the example..." status while the example fits, or **Fit models** before the
-   first fit of another source. With "Upload file" selected and no file yet, Overview
+   "Fitting the example..." status while the example fits, or **Refit** when a fit
+   failed. With "Upload file" selected and no file yet, Overview
    shows an empty-state card with the expected columns and a template download; after a
-   settings change, a warning with a **Refit models** button.
+   settings change, a warning with a **Refit** button.
 2. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
@@ -74,8 +74,9 @@ In navigation order:
      and the design check for the trajectory.
 4. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
    every trajectory, with agreement tags.
-5. **Summary table**: a heatmap of omnibus tests (trajectory by arm; change over time
-   only, the package's `joint_wald()`), with a model toggle (continuous-time or
+5. **Summary table**: a heatmap of the primary test (trajectory by arm; each tile prints
+   and marks one P value under the significance rule: the slope term for the
+   continuous-time model, the smallest week term for difference-in-differences), with a model toggle (continuous-time or
    difference-in-differences) and PNG download; click a tile to open that trajectory in
    Explore. Below it, one row per trajectory (pattern, unit counts, and per arm the slope
    odds ratio with its interval, P value, agreement tag and the change-over-time omnibus
@@ -97,11 +98,11 @@ because #4D4D4D has a contrast of about 1.9:1 on the dark background.
 ## Data and settings
 
 The sidebar is grouped into collapsible sections: **Data** (source, data structure and
-outcome type for uploads, column mapping), **Transform** (Gaussian outcomes only),
-**References** (reference arm and week, trajectory subset), **Random effects** and
-**Inference** (significance rule). The **Fit models** button is pinned at its top; it is
-hidden for the "Example data (synthetic)" source, which fits automatically (from the precomputed cache
-when the settings match, otherwise live). A Fit press on "Upload file" with no file loaded
+outcome type for uploads, column mapping), **Trajectories** (exclude labels, fit a subset),
+**Transform** (Gaussian outcomes only), **References** (reference arm and week),
+**Random effects** and **Inference** (significance rule). The **Refit** button is pinned at
+its top: every dataset fits automatically once it is ready (the example from the precomputed
+cache when the settings match, otherwise live), and Refit applies later setting changes. A Refit press on "Upload file" with no file loaded
 only shows a notice.
 
 The input is one long-format table: one row per unit, subject and timepoint (for example
@@ -177,7 +178,7 @@ so. Confidence intervals are unadjusted 95% Wald intervals.
 `cyclotraj::joint_wald()` tests each arm's treatment-by-time interaction terms by
 default, so it asks whether an arm changes differently over time, with df 1
 (continuous-time) and 3 (difference-in-differences) on the example. The app shows that
-test as **Change over time only** (the Summary-table heatmap and table). **Level and
+test as **Change over time only** (the Summary table's joint P column and Explore > Tables). **Level and
 shape** (`joint_wald(include_baseline = TRUE)`, which also includes the reference-week
 treatment difference; df 2 and 4) appears as a second column group in Explore > Tables
 and in the downloaded tables. Captions and table headers use the same two labels.
@@ -264,4 +265,4 @@ group simulated with no treatment effect has no significant effect).
 - Trajectories are formed by clustering the same data that are then tested, which can
   overstate group differences.
 - Fitted curves describe a typical unit (random effects at 0), not the average over units.
-- Live fits of large uploads can take minutes; the Fit models button runs them on demand.
+- Live fits of large uploads can take minutes; the Refit button reruns them after setting changes.

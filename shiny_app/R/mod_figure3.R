@@ -22,9 +22,21 @@ mod_figure3_ui <- function(id) {
         shiny::uiOutput(ns("caption")),
         # Width follows the card (at least FIG3_MIN_WIDTH px, scrolling below
         # that); height follows the width so the layout keeps its print aspect.
-        shiny::div(class = "fig3-scroll",
-          shiny::plotOutput(ns("plot"), width = "100%",
-                            height = sprintf("%dpx", fig3_height_px(1300, 6, 3)), fill = FALSE)),
+        # .fig3-wrap carries the scroll cue (edge fade and chevron buttons,
+        # www/plot_size.js) shown while part of the figure is hidden.
+        shiny::div(class = "fig3-wrap",
+          # Zero-height sticky bar: the chevron buttons stay at mid-screen
+          # beside the figure while the page scrolls.
+          shiny::div(class = "fig3-navbar",
+            shiny::tags$button(type = "button", class = "btn btn-sm fig3-nav fig3-left",
+                               title = "Scroll left", `aria-label` = "Scroll the figure left",
+                               fontawesome::fa("chevron-left", a11y = "deco")),
+            shiny::tags$button(type = "button", class = "btn btn-sm fig3-nav fig3-right",
+                               title = "Scroll right to see the rest", `aria-label` = "Scroll the figure right",
+                               fontawesome::fa("chevron-right", a11y = "deco"))),
+          shiny::div(class = "fig3-scroll",
+            shiny::plotOutput(ns("plot"), width = "100%",
+                              height = sprintf("%dpx", fig3_height_px(1300, 6, 3)), fill = FALSE))),
         shiny::div(class = "d-flex gap-2",
           shiny::downloadButton(ns("dl_png"), "PNG (300 dpi)", class = "btn-sm"),
           shiny::downloadButton(ns("dl_pdf"), "PDF", class = "btn-sm"))))))
@@ -61,7 +73,7 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       # The summary figure is built for binomial fits (ratios of odds ratios);
       # the tab is hidden for Gaussian fits.
       shiny::req(!is_gaussian(res()))
-      plot_figure3(res(), rule(), arms = arms(), log_y = log_y(), base_size = 12, dark = dk)
+      plot_figure3(res(), rule(), arms = arms(), log_y = log_y(), base_size = 13, dark = dk)
     }
     fig <- shiny::reactive(build(FALSE))
     # The browser sizes the plot from its width (www/plot_size.js, same formula
@@ -75,11 +87,14 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
 
     output$caption <- shiny::renderUI({
       r <- res()
-      shiny::div(class = "small text-muted mb-1",
-        sprintf("Reference: %s, week %s. Significance: %s.",
-                arm_label(ref()), levels(r$data$timepoint_cat)[1],
-                if (identical(rule(), "raw")) "unadjusted P < 0.05"
-                else paste0(HOLM_RULE_TEXT, ", P < 0.05")))
+      shiny::tagList(
+        shiny::div(class = "small text-muted mb-1",
+          sprintf("Reference: %s, week %s. Significance: %s.",
+                  arm_label(ref()), levels(r$data$timepoint_cat)[1],
+                  if (identical(rule(), "raw")) "unadjusted P < 0.05"
+                  else paste0(HOLM_RULE_TEXT, ", P < 0.05"))),
+        # Daggers in the figure mark results from these fits.
+        convergence_note_ui(r, dagger = TRUE))
     })
 
     fname <- function(ext) safe_filename(sprintf("cyclotraj_summary_figure_%s_%s.%s", ref(), rule(), ext))

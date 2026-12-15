@@ -29,7 +29,7 @@ template_df <- function(structure = "nested") {
                             function(x) utils::head(unique(x), 2)))
   d <- d[d[[cc$clone]] %in% keep_ids, , drop = FALSE]
   # Short unit labels keep the template readable whatever the original IDs are.
-  short <- stats::setNames(sprintf("clone_%02d", seq_along(unique(d[[cc$clone]]))),
+  short <- stats::setNames(sprintf("unit_%02d", seq_along(unique(d[[cc$clone]]))),
                            unique(d[[cc$clone]]))
   out <- data.frame(unit = unname(short[d[[cc$clone]]]), subject = d[[cc$patient]],
                     group = d[[cc$treatment]], timepoint = d[[cc$timepoint]],
@@ -62,10 +62,10 @@ empty_state_card <- function(ns, structure = "nested") {
   bslib::card(class = "border-primary empty-state",
     bslib::card_header(fontawesome::fa("file-arrow-up", a11y = "deco"), " Upload a long-format data file"),
     bslib::card_body(
-      shiny::p("Choose a file in the sidebar (CSV, TSV or Excel). The data must be in",
+      shiny::p(sprintf("Choose a file in the sidebar (%s). The data must be in", UPLOAD_FORMATS),
         shiny::tags$b("long format:"),
         if (subject) "one row per subject and timepoint." else
-          "one row per unit, subject and timepoint (for example clone x patient x week)."),
+          "one row per unit, subject and timepoint."),
       shiny::p(class = "small mb-2", if (subject)
         "Columns: subject, group, timepoint, count, total." else
         "Columns: unit, subject, group, timepoint, count, total, optional trajectory."),
@@ -105,7 +105,8 @@ validation_card <- function(v) {
     bslib::card_body(
       shiny::div(class = "d-flex flex-wrap gap-4 mb-2",
         item("Rows", num(v$rows)),
-        item(if (isTRUE(v$subject)) "Series" else "Units", num(v$units)),
+        # One series per subject: the unit count equals the subject count.
+        if (!isTRUE(v$subject)) item("Units", num(v$units)),
         item("Subjects", num(v$subjects)),
         item("Timepoints", v$timepoints),
         item("Arms", v$arms),

@@ -67,7 +67,7 @@ design_check <- function(prepared, structure = "nested") {
   add("info", "overall", sprintf(
     "%d arms, %d timepoints (reference week %s), %d %s, reference arm %s.",
     length(arms), length(tps), ref_lab, length(unique(d$patient_id)),
-    if (identical(structure, "subject")) "subjects" else "patients",
+    "subjects",
     arm_label(ref)))
 
   scopes <- if (has_traj) trajectory_levels(prepared) else "all"
@@ -173,7 +173,7 @@ safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
 # ---- data structure, reference week, trajectory subset -----------------------
 
 STRUCTURE_CHOICES <- c(
-  "Units nested in subjects (e.g. clones within patients)" = "nested",
+  "Units nested in subjects" = "nested",
   "One series per subject (no unit level, e.g. a flow cytometry proportion)" = "subject")
 
 SUBJECT_RE_LABEL <- "Random intercept: subject only (no unit level)"
@@ -207,8 +207,8 @@ fit_re_args <- function(re_opts, structure = "nested", drop_patient = FALSE,
 re_label <- function(structure = "nested", drop_patient = FALSE, re_opts = NULL,
                      family = "binomial", re = NULL) {
   base <- if (identical(structure, "subject")) SUBJECT_RE_LABEL
-    else if (isTRUE(drop_patient)) "Random intercept: clone only (patient random effect dropped)"
-    else "Random intercepts: clone and patient"
+    else if (isTRUE(drop_patient)) "Random intercept: unit only (subject random effect dropped)"
+    else "Random intercepts: unit and subject"
   if (!identical(family, "gaussian")) return(base)
   args <- fit_re_args(re_opts, structure, drop_patient, family)
   extra <- c(if (identical(args$re_unit, "slope"))
@@ -216,7 +216,6 @@ re_label <- function(structure = "nested", drop_patient = FALSE, re_opts = NULL,
              if (identical(args$re_subject, "slope")) "subject random slope",
              if (isTRUE(args$random_trt_time)) "subject-level random treatment by time")
   if (identical(structure, "subject")) base <- "Random intercept: subject only (no unit level)"
-  else base <- sub("clone", "unit", sub("patient", "subject", base))
   out <- if (length(extra)) paste0(base, "; ", paste(extra, collapse = ", "), " (uncorrelated)") else base
   if (!is.null(re)) out <- paste0(out, " [", re, "]")
   out

@@ -90,13 +90,14 @@ ok(any(grepl("Only 1 subject;", dc_s$message)) && !any(grepl("clone", dc_s$messa
 ok(any(grepl("subjects, reference arm", dc_s$message)), "subject mode info line counts subjects")
 dc_n <- design_check(prepare_for_app(one, modifyList(SUBJECT_DEMO_COLS, list(clone = "patient")),
                                      structure = "nested"))
-ok(any(grepl("Only 1 clone;", dc_n$message)), "nested mode keeps 'clone'")
+ok(any(grepl("Only 1 unit;", dc_n$message)) && !any(grepl("clone|patient", dc_n$message)),
+   "nested mode says unit and subject, never clone or patient")
 prep_s <- prepare_for_app(subj, SUBJECT_DEMO_COLS, structure = "subject")
 res_s <- enrich_analysis(safe_run_analysis(prep_s, TRUE, structure = "subject"))
 p3s <- plot_figure3(res_s, "holm")
 ok(identical(p3s[[1]]$labels$y, "% of cells (log scale)"), "subject Figure 3 y axis: % of cells (log scale)")
 ok(identical(plot_figure3(res_s, "holm", log_y = FALSE)[[1]]$labels$y, "% of cells"), "subject linear axis")
-ok(identical(plot_figure3(res, "holm")[[1]]$labels$y, "Clone size (% of sample, log scale)"), "nested axis keeps clone")
+ok(identical(plot_figure3(res, "holm")[[1]]$labels$y, "Unit frequency (% of sample, log scale)"), "nested axis says unit")
 
 ## ---- 6. reference arm synonyms --------------------------------------------------------
 cases <- list(list(c("PD1 naive", "Ipi", "Combo"), "Ipi"), list(c("x", "anti-CTLA-4"), "anti-CTLA-4"),

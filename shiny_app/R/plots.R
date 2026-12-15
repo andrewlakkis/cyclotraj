@@ -156,36 +156,50 @@ scale_y_freq <- function(log_y = FALSE) {
                                                      scientific = FALSE, trim = TRUE))
 }
 
-# ---- Summary-table heatmap: omnibus test per trajectory x arm ----------------
-# test = "int" (cyclotraj joint Wald, interaction terms only) or "pkg"
-# (also includes the week-0 difference). Significance outline follows the rule: Holm across the
-# arms within each trajectory x model, or unadjusted.
+# ---- Summary-table heatmap: the primary test per trajectory x arm ----------
+# Each tile prints and marks ONE P value: the primary 1-df Wald (Gaussian: t)
+# test of the arm-versus-reference interaction term, under the active rule
+# (Holm within each model and trajectory, or unadjusted). So the tiles agree
+# with the Summary table's P column and its Tag:
+#   continuous: the slope term (Holm family K-1), the table's P column exactly;
+#   did: the arm's week terms (Holm family (K-1)(T-1)); the tile shows the
+#        smallest P and its week, significant exactly when the Tag counts DiD.
+# The joint (omnibus) tests are secondary and stay in the tables. `test` is
+# kept for backward compatibility and ignored.
+rule_p_head <- function(rule) if (identical(rule, "raw")) "P (raw)" else "P (Holm)"
 heatmap_df <- function(res, model = "continuous", test = "int", rule = "holm") {
-  om <- res$omnibus
-  if (is.null(om) || !nrow(om)) return(NULL)
-  om <- om[om$model == model, , drop = FALSE]
-  if (!nrow(om)) return(NULL)
-  om$p <- if (test == "int") om$p_int else om$p_pkg
-  om$df <- if (test == "int") om$df_int else om$df_pkg
-  om$p_adj <- stats::ave(om$p, om$trajectory, FUN = function(p)
-    stats::p.adjust(p, method = "holm"))
-  om$sig <- !is.na(om$p) & (if (rule == "raw") om$p else om$p_adj) < 0.05
   eff <- res$effects
-  sl <- eff[eff$model == "slope", c("trajectory", "arm", "or", "log_or")]
-  key <- match(paste(om$trajectory, om$treatment), paste(sl$trajectory, sl$arm))
-  om$slope_or <- sl$or[key]
-  # Arrow: sign(effect - null). On the model scale that is the sign of the
-  # estimate, for odds ratios, ratios and differences alike.
-  sl_est <- sl$log_or[key]
-  om$glyph <- ifelse(is.na(sl_est), "", ifelse(sl_est >= 0, GLYPH_UP, GLYPH_DOWN))
+  if (is.null(eff) || !nrow(eff)) return(NULL)
+  did <- identical(model, "did")
+  e <- eff[eff$model == (if (did) "did" else "slope"), , drop = FALSE]
+  if (!nrow(e)) return(NULL)
+  e <- apply_rule(e, if (identical(rule, "raw")) "raw" else "holm")
+  # One row per trajectory x arm: its smallest P under the rule (ties: smaller
+  # raw P, then earlier week).
+  e <- e[order(e$trajectory, e$arm, e$p_rule, e$p_raw, e$time), , drop = FALSE]
+  om <- e[!duplicated(e[, c("trajectory", "arm")]), , drop = FALSE]
+  om$treatment <- om$arm
+  om$p <- om$p_rule
+  om$week <- if (did) om$time else NA
+  # Arrow: sign(effect - null) of the term shown. On the model scale that is
+  # the sign of the estimate, for odds ratios, ratios and differences alike.
+  om$glyph <- ifelse(is.na(om$log_or), "", ifelse(om$log_or >= 0, GLYPH_UP, GLYPH_DOWN))
   om$neglogp <- -log10(pmax(om$p, 1e-16))
   arms <- arm_display_order(levels(res$data$treatment), levels(res$data$treatment)[1])[-1]
   om$arm_lab <- factor(arm_label(om$treatment),
                        levels = unique(arm_label(arms)))
   om$trajectory <- factor(om$trajectory, levels = rev(natural_order(om$trajectory)))
-  om$lab <- sprintf("%s P %s%s", om$glyph,
-                    ifelse(fmt_p(om$p) == "< 0.001", "< 0.001", paste("=", fmt_p(om$p))),
-                    ifelse(om$sig, " *", ""))
+  om$p_txt <- paste(rule_p_head(rule),
+                    ifelse(fmt_p(om$p) == "< 0.001", "< 0.001", paste("=", fmt_p(om$p))))
+  om$star <- ifelse(om$sig, " *", "")
+  om$wk_txt <- if (did) ifelse(is.na(om$week), "", paste0("\nweek ", format(om$week))) else ""
+  # Tiles from a model that did not converge carry a dagger (caption note).
+  om$unconv <- vapply(as.character(om$trajectory), function(tv)
+    (if (did) "did" else "continuous") %in% nonconverged_models(res, tv), logical(1),
+    USE.NAMES = FALSE)
+  om$star <- paste0(om$star, ifelse(om$unconv, " \u2020", ""))
+  om$lab <- paste0(trimws(paste(om$glyph, om$p_txt)), om$star, om$wk_txt)
+  rownames(om) <- NULL
   om
 }
 
@@ -205,37 +219,54 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   d <- heatmap_df(res, model, test, rule)
   if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
   # Tile width: the plot less the trajectory labels and the colour legend. A
-  # tile too narrow for "glyph P = x *" gets it on two lines; arm names wrap.
+  # tile too narrow for "glyph P (Holm) = x *" puts the P on its own line;
+  # arm names wrap.
   tile_px <- if (is.null(width_px)) NULL else (width_px - 70 - 150) / max(1, nlevels(d$arm_lab))
-  if (!is.null(tile_px) && any(text_px(d$lab, 9.1) > tile_px - 8))
-    d$lab <- sprintf("%s%s\nP %s", d$glyph, ifelse(d$sig, " *", ""),
-                     ifelse(fmt_p(d$p) == "< 0.001", "< 0.001", paste("=", fmt_p(d$p))))
+  first_line <- sub("\n.*$", "", d$lab)
+  if (!is.null(tile_px) && any(text_px(first_line, 9.1) > tile_px - 8))
+    d$lab <- paste0(trimws(paste0(d$glyph, d$star)), "\n", d$p_txt, d$wk_txt)
   levels(d$arm_lab) <- wrap_px(levels(d$arm_lab), tile_px, 9.6)
   tw <- if (is.null(width_px)) NULL else width_px - 16
   ref <- levels(res$data$treatment)[1]
-  gauss <- is_gaussian(res)
-  # Short subtitle naming the test; tiles print the unadjusted P only.
-  test_txt <- sprintf(if (test == "int") "Change over time only: joint %s test of the interaction terms"
-                      else "Level and shape: joint %s test adding the reference-week difference",
-                      if (gauss) "F" else "Wald")
+  test_w <- if (is_gaussian(res)) "t" else "Wald"
+  p_head <- rule_p_head(rule)
+  raw <- identical(rule, "raw")
+  # Short subtitle naming the one test every tile prints and marks.
+  test_txt <- if (model == "did")
+    sprintf("Arm-by-week terms: 1-df %s tests, %s; each tile shows the smallest P", test_w,
+            if (raw) "unadjusted" else "Holm across arms and weeks")
+  else sprintf("Slope versus reference: 1-df %s test, %s", test_w,
+               if (raw) "unadjusted" else "Holm across arms")
   model_txt <- if (model == "did") "Difference-in-differences model" else "Continuous-time model"
-  sig_txt <- if (rule == "raw") "P < 0.05" else "Holm P < 0.05"
   lo <- if (dark) "#25302F" else "#EAF2F1"
   hi <- if (dark) "#5CC8BA" else .teal
-  strong_txt <- if (dark) "#0E1414" else "white"
-  weak_txt <- ink_col(dark)
+  # Tile text: whichever of the two inks contrasts more with the tile's fill.
+  top <- max(d$neglogp, na.rm = TRUE)
+  fills <- scales::seq_gradient_pal(lo, hi)(
+    if (is.finite(top) && top > 0) pmin(1, pmax(0, d$neglogp / top)) else rep(0, nrow(d)))
+  inks <- c(if (dark) "#0E1414" else "white", ink_col(dark))
+  txt_col <- vapply(seq_len(nrow(d)), function(i) {
+    if (is.na(fills[i])) return(inks[2])
+    inks[which.max(vapply(inks, contrast_ratio, numeric(1), b = fills[i]))]
+  }, character(1))
   ggplot2::ggplot(d, ggplot2::aes(.data$arm_lab, .data$trajectory, fill = .data$neglogp)) +
     ggplot2::geom_tile(colour = bg_col(dark), linewidth = 1.1) +
     ggplot2::geom_tile(data = d[d$sig, , drop = FALSE], fill = NA,
-                       colour = ink_col(dark), linewidth = 0.9, width = 0.94, height = 0.9) +
+                       colour = ink_col(dark), linewidth = 0.9, width = 0.94, height = 0.9,
+                       linetype = ifelse(d$unconv[d$sig], "dashed", "solid")) +
     ggplot2::geom_text(ggplot2::aes(label = .data$lab), size = 3.2, lineheight = 0.95,
-                       colour = ifelse(d$neglogp > 3, strong_txt, weak_txt)) +
+                       colour = txt_col) +
     ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, NA),
-                                 name = "stronger evidence\n(-log10 P)") +
+                                 name = sprintf("stronger evidence\n(-log10 %s)", p_head)) +
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,
                   title = model_txt, subtitle = wrap_px(test_txt, tw, 12),
-                  caption = wrap_px(sprintf("%s higher / %s lower than reference.  Outlined, *: %s.",
-                                            GLYPH_UP, GLYPH_DOWN, sig_txt), tw, 9.6)) +
+                  caption = wrap_px(paste0(sprintf("%s higher / %s lower than reference.  Outlined, *: %s < 0.05.",
+                                            GLYPH_UP, GLYPH_DOWN, p_head),
+                                            if (any(d$unconv)) {
+                                              nct <- setdiff(natural_order(unique(as.character(d$trajectory[d$unconv]))), "all")
+                                              sprintf("  \u2020 Not converged%s.",
+                                                      if (length(nct)) paste0(": ", paste(nct, collapse = ", ")) else "")
+                                            } else ""), tw, 9.6)) +
     theme_cyclo(12, dark) +
     ggplot2::theme(legend.position = "right",
                    plot.caption = ggplot2::element_text(hjust = 0, colour = muted_col(dark)),
@@ -334,8 +365,8 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
 # ---- Explore forest: arm vs reference, slope OR/week and DiD per week ---------
 forest_df <- function(eff, rule = "holm", ref_week = 0, scale = "odds_ratio") {
   binom <- identical(scale %|0|% "odds_ratio", "odds_ratio")
-  did_panel <- if (binom) sprintf("DiD: ratio of ORs, week t vs week %s", format(ref_week))
-    else sprintf("DiD: %s, week t vs week %s", tolower(eff_label(scale, "did")), format(ref_week))
+  did_panel <- if (binom) sprintf("Difference-in-differences (DiD): ratio of ORs, week t vs week %s", format(ref_week))
+    else sprintf("Difference-in-differences (DiD): %s, week t vs week %s", tolower(eff_label(scale, "did")), format(ref_week))
   slope_panel <- if (binom) "Continuous-time: OR per week"
     else sprintf("Continuous-time: %s", tolower(eff_label(scale, "slope")))
   if (is.null(eff) || !nrow(eff)) return(NULL)
@@ -511,7 +542,7 @@ plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE,
     scale_y_freq(log_y) +
     ggplot2::labs(x = "Week", y = ylab,
                   title = "Marginal means",
-                  subtitle = wrap_px("Estimated marginal means (DiD model), pointwise 95% CI", tw, 12),
+                  subtitle = wrap_px("Estimated marginal means (difference-in-differences model), pointwise 95% CI", tw, 12),
                   caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; values below %s%% drawn at the floor.",
                                                               format(signif(fl, 2))), tw, 9.6) else NULL) +
     theme_cyclo(12, dark) +

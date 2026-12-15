@@ -1,6 +1,6 @@
 # =============================================================================
 # Data input module (sidebar): source, upload, column mapping, reference arm,
-# patient random-effect switch, the Fit button. Definitions only.
+# patient random-effect switch, the Refit button. Definitions only.
 #
 # Returns a list of reactives: prepared, data_key, ref, source, drop_patient,
 # design, no_clone, family, re_opts, epoch (dataset changes), fit_click.
@@ -18,6 +18,10 @@ REQUIRED_FIELDS <- c("clone", "patient", "treatment", "timepoint", "count", "tot
 BINOMIAL_ONLY_FIELDS <- c("count", "total")
 GAUSSIAN_ONLY_FIELDS <- c("outcome", "time_exact")
 
+# Accepted upload formats (io.R read_upload()); every prompt uses this wording.
+UPLOAD_ACCEPT <- c(".csv", ".tsv", ".txt", ".xlsx", ".xls")
+UPLOAD_FORMATS <- "CSV, TSV/TXT or Excel"
+
 # Required fields for a family (REQUIRED_FIELDS is the binomial set).
 required_fields <- function(family = "binomial")
   if (identical(family, "gaussian")) REQUIRED_FIELDS_GAUSSIAN else REQUIRED_FIELDS
@@ -31,14 +35,15 @@ mod_data_ui <- function(id) {
                       ns("source"), ns("source"), ns("outcome_type"))
   shiny::tagList(
     # The main action, pinned to the top of the scrolling sidebar (www/app.css,
-    # .sidebar-fit-sticky). The DOM id must stay `data-fit`: the Overview
-    # panel's own Fit button clicks it.
+    # .sidebar-fit-sticky). The DOM id must stay `data-fit`: the main-panel
+    # Refit buttons click it.
     # Shown for every source: each dataset fits once automatically, and the
     # button refits after a setting change (mod_fit.R).
     shiny::div(class = "sidebar-fit-sticky",
-      bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play", a11y = "deco"),
-                               class = "w-100")),
-    bslib::accordion(id = ns("sb_acc"), multiple = TRUE, open = c("data", "refs", "inference"),
+      bslib::input_task_button(ns("fit"), "Refit", icon = fontawesome::fa("rotate", a11y = "deco"),
+                               label_busy = "Fitting...", class = "w-100")),
+    bslib::accordion(id = ns("sb_acc"), multiple = TRUE,
+      open = c("data", "traj", "refs", "inference"),
       class = "sidebar-sections",
       bslib::accordion_panel("Data", value = "data",
         icon = fontawesome::fa("database", a11y = "deco"),
@@ -57,10 +62,8 @@ mod_data_ui <- function(id) {
         shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
           shiny::radioButtons(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
                               selected = "binomial"),
-          shiny::fileInput(ns("file"), "Long-format data file",
-            accept = c(".csv", ".tsv", ".txt", ".xlsx", ".xls")),
-          shiny::helpText(class = "text-muted small",
-            "CSV, TSV/TXT, or Excel (.xlsx/.xls)."),
+          shiny::fileInput(ns("file"), "Long-format data file", accept = UPLOAD_ACCEPT),
+          shiny::helpText(class = "text-muted small", paste0(UPLOAD_FORMATS, ".")),
           bslib::accordion(id = ns("map_acc"), open = FALSE,
             bslib::accordion_panel("Column mapping", value = "colmap",
               icon = fontawesome::fa("table-columns", a11y = "deco"),
@@ -68,6 +71,10 @@ mod_data_ui <- function(id) {
               shiny::uiOutput(ns("colmap_ui")),
               shiny::uiOutput(ns("colmap_msg"))))),
         shiny::uiOutput(ns("guard"))),
+      # Which trajectories are fitted: its own section, right after the data.
+      bslib::accordion_panel("Trajectories", value = "traj",
+        icon = fontawesome::fa("filter", a11y = "deco"),
+        shiny::uiOutput(ns("traj_ui"))),
       bslib::accordion_panel("Transform", value = "transform",
         icon = fontawesome::fa("wand-magic-sparkles", a11y = "deco"),
         shiny::conditionalPanel(gauss_js,
@@ -81,20 +88,19 @@ mod_data_ui <- function(id) {
       bslib::accordion_panel("References", value = "refs",
         icon = fontawesome::fa("crosshairs", a11y = "deco"),
         shiny::uiOutput(ns("ref_ui")),
-        shiny::uiOutput(ns("ref_week_ui")),
-        shiny::uiOutput(ns("traj_ui"))),
+        shiny::uiOutput(ns("ref_week_ui"))),
       bslib::accordion_panel("Random effects", value = "re",
         icon = fontawesome::fa("layer-group", a11y = "deco"),
         shiny::conditionalPanel(sprintf("!(%s)", is_subject_js),
           bslib::input_switch(ns("drop_patient"),
-                              label_tip("Sensitivity: drop patient random effect", TIPS$sensitivity),
+                              label_tip("Sensitivity: drop subject random effect", TIPS$sensitivity),
                               FALSE)),
         shiny::conditionalPanel(is_subject_js,
           shiny::div(class = "form-check form-switch mb-1",
             shiny::tags$input(class = "form-check-input", type = "checkbox", role = "switch",
                               checked = NA, disabled = NA, id = ns("drop_patient_locked")),
             shiny::tags$label(class = "form-check-label text-muted", `for` = ns("drop_patient_locked"),
-                              "Patient random effect dropped (forced)")),
+                              "Unit level dropped (forced)")),
           shiny::div(class = "small text-muted mb-2",
             "One series per subject: a single subject random intercept is fitted.")),
         shiny::conditionalPanel(gauss_js,
@@ -355,7 +361,7 @@ mod_data_server <- function(id) {
       v <- timepoint_values()
       if (length(v) < 2) return(NULL)
       cur <- shiny::isolate(h_ref_week())
-      shiny::selectInput(ns("ref_week"), label_tip("Reference timepoint (DiD baseline)", TIPS$ref_week),
+      shiny::selectInput(ns("ref_week"), label_tip("Reference timepoint (baseline)", TIPS$ref_week),
                          stats::setNames(v, paste("week", v)),
                          selected = if (isTRUE(cur %in% v)) cur else v[1])
     })
@@ -381,18 +387,19 @@ mod_data_server <- function(id) {
     output$traj_ui <- shiny::renderUI({
       epoch()
       lab <- traj_labels()
-      if (!length(lab)) return(NULL)
+      if (!length(lab)) return(shiny::div(class = "small text-muted",
+        "No trajectory column: the whole dataset is one trajectory."))
       cur_ex <- shiny::isolate(traj_exclude())
       kept <- setdiff(lab, cur_ex)
       cur_keep <- intersect(shiny::isolate(h_traj_keep()), kept)
-      bslib::accordion(open = FALSE, class = "mb-2",
-        bslib::accordion_panel("Trajectories", icon = fontawesome::fa("filter", a11y = "deco"),
-          shiny::selectizeInput(ns("traj_exclude"), "Exclude trajectory labels", lab,
-                                selected = cur_ex, multiple = TRUE),
-          shiny::selectizeInput(ns("traj_keep"), "Fit only these trajectories", kept,
-                                selected = cur_keep, multiple = TRUE,
-                                options = list(placeholder = "All trajectories")),
-          shiny::helpText(class = "small", "Leave empty to fit every remaining trajectory.")))
+      shiny::tagList(
+        shiny::selectizeInput(ns("traj_exclude"), "Exclude trajectory labels", lab,
+                              selected = cur_ex, multiple = TRUE),
+        shiny::selectizeInput(ns("traj_keep"),
+                              label_tip("Fit only these trajectories",
+                                        "Leave empty to fit every remaining trajectory."),
+                              kept, selected = cur_keep, multiple = TRUE,
+                              options = list(placeholder = "All trajectories")))
     })
     traj_keep <- shiny::reactive({
       k <- h_traj_keep()
@@ -456,7 +463,7 @@ mod_data_server <- function(id) {
       if (!isTRUE(one_to_one())) return(NULL)
       shiny::div(class = "small alert alert-warning py-1 px-2 mb-2",
         fontawesome::fa("triangle-exclamation", a11y = "deco"),
-        " Every subject has exactly one unit, so the clone and patient random",
+        " Every subject has exactly one unit, so the unit and subject random",
         "intercepts are aliased.",
         shiny::actionLink(ns("switch_subject"), "Switch to one series per subject"))
     })
@@ -508,7 +515,7 @@ mod_data_server <- function(id) {
                                                  message = guard(), stringsAsFactors = FALSE)
       if (isTRUE(one_to_one()))
         extra[[length(extra) + 1]] <- data.frame(level = "warning", scope = "overall",
-          message = paste("Each subject has exactly one unit: the clone and patient",
+          message = paste("Each subject has exactly one unit: the unit and subject",
                           "random intercepts are aliased. Consider 'One series per subject'."),
           stringsAsFactors = FALSE)
       if (structure() == "subject")
@@ -628,10 +635,13 @@ mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NU
                                                  model_scale_label(data$prepared())))
       }
       # Long unit IDs (e.g. TCR nucleotide sequences) are cut to one line; the
-      # full ID is in the tooltip.
+      # full ID is in the tooltip. Display names say unit and subject, as the
+      # rest of the app does (the internal columns keep their names).
       if ("clone_id" %in% names(d))
-        cols$clone_id <- reactable::colDef(minWidth = 220, cell = function(v)
+        cols$clone_id <- reactable::colDef(name = "unit_id", minWidth = 220, cell = function(v)
           shiny::span(class = "cell-ellipsis", title = v, v))
+      if ("patient_id" %in% names(d))
+        cols$patient_id <- reactable::colDef(name = "subject_id")
       reactable::reactable(d, striped = TRUE, compact = TRUE, filterable = TRUE,
         defaultPageSize = 15, showPageSizeOptions = TRUE,
         columns = cols,

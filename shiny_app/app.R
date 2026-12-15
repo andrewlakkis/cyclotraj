@@ -151,6 +151,8 @@ server <- function(input, output, session) {
   data <- mod_data_server("data")
   fit <- mod_fit_server("fit", data, precomputed = EXAMPLE_FIT)
   analysis <- fit$analysis
+  # Arm colours are assigned over every arm of the fitted data (arm_palette()).
+  set_arm_universe(session, function() levels(analysis()$data$treatment))
   overview <- mod_overview_server("overview", data, fit)
   summary_tab <- mod_summary_server("summary", fit, rule, data$settings, dark)
   mod_across_server("across", fit, rule, dark)

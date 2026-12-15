@@ -13,7 +13,7 @@
     if (off) {
       el.setAttribute("aria-disabled", "true");
       el.setAttribute("tabindex", "-1");
-      el.setAttribute("title", "Settings changed: press Fit models to enable downloads.");
+      el.setAttribute("title", "Settings changed: press Refit to enable downloads.");
     } else if (el.classList.contains("shiny-bound-output")) {
       el.removeAttribute("aria-disabled");
       el.removeAttribute("tabindex");

@@ -137,7 +137,7 @@ shiny::testServer(app, {
   ok(inherits(e, "shiny.silent.error"), "nonexistent trajectory is a silent req")
   ok(fit_count() <= 1, "no extra fits after interaction")
 
-  ## sensitivity switch: marks the fit stale; Fit models refits once live
+  ## sensitivity switch: marks the fit stale; Refit refits once live
   n0 <- fit_count()
   session$setInputs(`data-drop_patient` = TRUE)
   ok(isTRUE(fit$stale()) && fit_count() == n0 && !isTRUE(analysis()$drop_patient),
@@ -145,7 +145,7 @@ shiny::testServer(app, {
   session$setInputs(`data-fit` = 1)
   a2 <- analysis()
   ok(fit_count() == n0 + 1 && isTRUE(a2$drop_patient) && length(a2$trajectories) == 6,
-     "drop_patient refits once live after Fit models")
+     "drop_patient refits once live after Refit")
   session$setInputs(`data-drop_patient` = FALSE, `data-fit` = 2)
   invisible(analysis())
   ok(fit_count() == n0 + 1 && !isTRUE(fit$stale()), "switching back uses the cache / precomputed fit")
@@ -157,7 +157,7 @@ shiny::testServer(app, {
   ok(identical(fit$state(), "no_file"), "Upload with no file: state no_file")
   for (o in c("explore-nofit", "across-nofit", "summary-nofit", "figure3-nofit", "export-nofit",
               "datatab-nofit"))
-    ok(grepl("Upload a CSV in the sidebar", output[[o]]$html), paste(o, "shows the upload card"))
+    ok(grepl("Upload a data file", output[[o]]$html), paste(o, "shows the upload card"))
   session$setInputs(sig_rule = "holm")   # what the browser echoes after the reset
   session$setInputs(`data-source` = "example")
   invisible(analysis())

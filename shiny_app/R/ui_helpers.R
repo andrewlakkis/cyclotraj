@@ -15,17 +15,26 @@ failed_notice <- function(res) {
                        `aria-label` = "Close"))
 }
 
-# Verdict chips for one trajectory from agreement tags.
-verdict_chips <- function(tags, ref, rule) {
+# Verdict chips for one trajectory from agreement tags. `bad_models` names the
+# models of the trajectory that failed lme4's convergence checks ("continuous",
+# "did"); `converged = FALSE` without it means every model. A chip whose tag
+# rests on a non-converged model (tag_unconverged()) is drawn as an outline
+# with a warning tooltip, so it does not read as a settled result; chips
+# decided by a converged model stay solid.
+verdict_chips <- function(tags, ref, rule, converged = TRUE, bad_models = NULL) {
+  if (is.null(bad_models)) bad_models <- if (isTRUE(converged)) character(0) else c("continuous", "did")
+  unconv <- length(bad_models) > 0
+  conv_txt <- if (unconv) sprintf("; %s fit not converged",
+                                  paste(model_words(bad_models, short = TRUE), collapse = " and ")) else ""
   # Palette over every arm (reference included) before filtering, so arms
   # without a fixed colour get the same hcl colour here as in the plots.
   all_arms <- unique(c(ref, as.character(tags$arm)))
   tags <- tags[!is.na(tags$tag), , drop = FALSE]
   rule_txt <- if (identical(rule, "raw")) "unadjusted" else "Holm"
   if (!nrow(tags)) return(shiny::span(class = "text-muted",
-    fontawesome::fa("circle-check", a11y = "deco"),
-    sprintf(" No arm differs from %s in either model (%s P < 0.05).",
-            arm_label(ref), rule_txt)))
+    fontawesome::fa(if (unconv) "triangle-exclamation" else "circle-check", a11y = "deco"),
+    sprintf(" No arm differs from %s in either model (%s P < 0.05%s).",
+            arm_label(ref), rule_txt, conv_txt)))
   tags <- order_by_arm(tags, "arm", ref)
   # White text needs 4.5:1, so arm colours that fall short (#009E73, #D95F02)
   # are darkened within the same hue (badge_fill).
@@ -33,16 +42,58 @@ verdict_chips <- function(tags, ref, rule) {
   names(pal) <- tags$arm
   chips <- lapply(seq_len(nrow(tags)), function(i) {
     a <- tags$arm[i]
-    shiny::span(class = "badge rounded-pill me-1 mb-1",
-      style = sprintf("background:%s;color:#fff;font-size:0.85rem;", pal[[a]]),
+    bad <- tag_unconverged(tags$tag[i], bad_models)
+    shiny::span(class = paste("badge rounded-pill me-1 mb-1", if (bad) "chip-unconverged"),
+      style = if (bad)
+        sprintf("background:transparent;color:var(--bs-body-color);border:2px dashed %s;font-size:0.85rem;", pal[[a]])
+      else sprintf("background:%s;color:#fff;font-size:0.85rem;", pal[[a]]),
+      title = if (bad) "Fit not converged: interpret with caution" else NULL,
       arm_label(a), ": ", tags$tag[i], " ",
       fontawesome::fa(if (identical(tags$direction[i], "down")) "arrow-down" else "arrow-up",
-                      fill = "#fff", a11y = "sem",
+                      fill = if (bad) "currentColor" else "#fff", a11y = "sem",
                       title = if (identical(tags$direction[i], "down")) "lower" else "higher"))
   })
   shiny::tagList(
-    shiny::tags$b(sprintf("Differs from %s (%s P < 0.05):", arm_label(ref), rule_txt)),
+    shiny::tags$b(sprintf("Differs from %s (", arm_label(ref)),
+      if (identical(rule, "raw")) rule_txt else
+        shiny::span(class = "th-tip", title = TIPS$holm, rule_txt, .noWS = "outside"),
+      sprintf(" P < 0.05%s):", conv_txt),
+      .noWS = c("after-begin", "before-end")),
+    info_tip(TIPS$tags),
     shiny::br(), chips)
+}
+
+# Badge shown when any model of the trajectory failed lme4's convergence checks
+# (diagnostics `converged`, recomputed by fix_diagnostics()); the full note is
+# in an info tooltip. NULL when every model converged.
+convergence_badge <- function(dg) {
+  if (is.null(dg) || !nrow(dg) || all(dg$converged %in% TRUE)) return(NULL)
+  bad <- unique(as.character(dg$model[!(dg$converged %in% TRUE)]))
+  what <- paste(c(continuous = "continuous-time", did = "difference-in-differences")[bad], collapse = " and ")
+  shiny::span(class = "badge text-bg-warning text-wrap text-start convergence-badge",
+              style = "font-size:0.8rem;font-weight:500;",
+              fontawesome::fa("triangle-exclamation", a11y = "deco"),
+              sprintf(" Not converged: %s fit (see Diagnostics)", what),
+              info_tip(TIPS$convergence))
+}
+
+# One-line warning naming the fits that did not converge (NULL when every fit
+# converged). `dagger = TRUE` starts it with the dagger the Summary table uses.
+convergence_note_ui <- function(res, dagger = FALSE) {
+  txt <- nonconverged_note(res)
+  if (!nzchar(txt)) return(NULL)
+  shiny::div(class = "small text-warning-emphasis mt-1 mb-1 convergence-note", role = "status",
+    fontawesome::fa("triangle-exclamation", a11y = "deco"),
+    sprintf(" %s%s. See Explore, Diagnostics.", if (dagger) "\u2020 " else "", txt),
+    info_tip(TIPS$convergence))
+}
+
+# Warning badges of one trajectory, side by side (NULL when there are none).
+trajectory_badges <- function(dg) {
+  b <- list(convergence_badge(dg), patient_re_badge(dg))
+  b <- b[!vapply(b, is.null, logical(1))]
+  if (!length(b)) return(NULL)
+  shiny::div(class = "d-flex flex-wrap gap-1 mt-1", b)
 }
 
 # Badge shown when any fit of the trajectory has a near-zero patient variance:
@@ -81,14 +132,22 @@ controls_row <- function(...) {
 }
 
 TIPS <- list(
-  sig_rule = "Holm adjusts P values within each model and trajectory; Unadjusted uses raw P values.",
+  sig_rule = "Holm adjusts the P values of each model and trajectory together, so that testing several arms and weeks does not inflate false positives; Unadjusted uses raw P values.",
   omnibus = "Joint test of an arm's treatment-by-time terms versus the reference.",
-  sensitivity = "Refits every model without the patient random intercept, to check whether conclusions depend on it.",
-  structure = "Choose nested when many units (such as clones) are tracked within each subject, or one series per subject when each subject has a single measurement series.",
-  ref_week = "The difference-in-differences model measures change from this timepoint, so its effects read week t versus this week.",
+  sensitivity = "Refits every model without the subject random intercept, to check whether conclusions depend on it.",
+  structure = "Choose nested when many units are tracked within each subject, or one series per subject when each subject has a single measurement series.",
+  ref_week = "The difference-in-differences (DiD) model measures change from this timepoint, so its effects read week t versus this week.",
+  # Jargon, one sentence each (header tooltips and info icons).
+  holm = "Holm-adjusted P: corrected for testing several arms (and weeks) within the same model and trajectory; this is the primary test.",
+  tukey = "Tukey-adjusted P: corrected for comparing every pair of arms.",
+  or_week = "Odds ratio per week: how much faster the arm's odds change each week than the reference arm's (1 = same rate).",
+  ror = "Ratio of odds ratios: the arm's change in odds from the reference week, divided by the reference arm's change (1 = same change).",
+  joint_wald = "Joint (omnibus) Wald test: one test of all of an arm's treatment-by-time terms at once; secondary to the Holm-adjusted 1-df tests.",
+  tags = "Which model finds a difference: slope = continuous-time model, DiD = difference-in-differences model, both = both models.",
   fits = "Model-based frequency of a typical unit over time in each arm, from both models, with 95% confidence bands.",
   effects = "How much faster each arm changes than the reference arm, overall (slope) and at each week (difference-in-differences).",
   tables = "Every numeric result for this trajectory, with a CSV download of the table shown.",
+  convergence = "lme4 flagged this fit in its convergence checks, so its estimates and P values may be unreliable.",
   diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this trajectory. Converged is recomputed: a 'boundary (singular) fit' message alone is not a convergence failure.",
   figure3 = "A two-row publication-style figure (fitted trajectories over a significance grid) rebuilt from the current fit."
 )
@@ -99,10 +158,11 @@ about_panel <- function() {
     shiny::p(shiny::tags$b("cyclotraj"), "tests whether treatment groups differ in the",
       "longitudinal dynamics of tracked units. Its input is any long-format table with",
       "counts out of a sample total, measured on units within subjects at repeated",
-      "timepoints and compared across groups. T-cell clones tracked in the blood of",
-      "patients during cancer immunotherapy are the motivating application, not the",
-      "scope: flow cytometry proportions or other counts tracked over time fit the",
-      "same framework. The bundled example data are synthetic."),
+      "timepoints and compared across groups. The app calls each tracked item a unit",
+      "and the individual who carries it a subject: T-cell clones within patients during",
+      "cancer immunotherapy (the motivating application) or mice within patient-derived",
+      "xenograft models; flow cytometry proportions or other counts tracked over time fit",
+      "the same framework. The bundled example data are synthetic."),
     shiny::h5("Models"),
     shiny::p("Within each trajectory (or the whole dataset when there is no trajectory",
       "column) the app fits two binomial generalized linear mixed models with a logit",
@@ -113,7 +173,7 @@ about_panel <- function() {
       "subject intercept is fitted."),
     shiny::p(shiny::tags$b("Continuous-time model:"), "time is numeric; the treatment by",
       "time interaction is each arm's odds ratio per week relative to the reference arm."),
-    shiny::p(shiny::tags$b("Difference-in-differences model:"), "time is a factor; the",
+    shiny::p(shiny::tags$b("Difference-in-differences (DiD) model:"), "time is a factor; the",
       "treatment by timepoint interaction is how much more an arm changes from the",
       "reference week to week t than the reference arm does (a ratio of odds ratios)."),
     shiny::p(shiny::tags$b("Reading the two together."), "Agreement between the models",
@@ -128,7 +188,7 @@ about_panel <- function() {
       "and 9 difference-in-differences terms per trajectory).",
       "The sidebar can switch to unadjusted P values. Tables of all pairwise contrasts",
       "keep the Tukey adjustment from emmeans and say so in their headers."),
-    shiny::p(shiny::tags$b("Joint Wald test."), "The omnibus test asks whether an arm",
+    shiny::p(shiny::tags$b("Joint Wald test (secondary)."), "The omnibus test asks whether an arm",
       "changes differently over time than the reference, using its treatment-by-time interaction terms",
       "(df 1 continuous, 3 difference-in-differences on the example). The Explore tables",
       "also give a level-and-shape version that adds the reference-week difference (df 2 and 4)."),

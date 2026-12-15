@@ -262,7 +262,78 @@ enrich_analysis <- function(res) {
   res$effects <- all_effects(res)
   res$omnibus <- omnibus_table(res)
   res$diagnostics <- all_diagnostics(res)
+  res$convergence <- convergence_table(res)
   res
+}
+
+# ---- convergence flags -----------------------------------------------------------
+# One row per trajectory, fitted or failed: `converged` is TRUE when every model
+# of the trajectory passed lme4's convergence checks (a singular fit alone
+# counts as converged, see fix_diagnostics()); `models` names the models that
+# did not ("continuous", "did"); `failed` marks trajectories that could not be
+# fitted at all (res$failed; converged FALSE). Attached as res$convergence by
+# enrich_analysis(), and by the fit module for analyses stored without it.
+convergence_table <- function(res) {
+  out <- data.frame(trajectory = character(0), converged = logical(0),
+                    failed = logical(0), models = character(0), stringsAsFactors = FALSE)
+  if (is.null(res)) return(out)
+  tv <- names(res$trajectories)
+  dg <- res$diagnostics
+  if (is.null(dg) && length(tv)) dg <- all_diagnostics(res)
+  if (length(tv)) out <- do.call(rbind, lapply(tv, function(t) {
+    d <- if (is.null(dg)) NULL else dg[dg$trajectory == t, , drop = FALSE]
+    bad <- if (is.null(d)) character(0) else unique(as.character(d$model[!(d$converged %in% TRUE)]))
+    data.frame(trajectory = t, converged = !length(bad), failed = FALSE,
+               models = paste(bad, collapse = ", "), stringsAsFactors = FALSE)
+  }))
+  f <- res$failed
+  if (!is.null(f) && nrow(f))
+    out <- rbind(out, data.frame(trajectory = as.character(f$trajectory), converged = FALSE,
+                                 failed = TRUE, models = "", stringsAsFactors = FALSE))
+  rownames(out) <- NULL
+  out
+}
+
+# Trajectories that were fitted but did not converge (character, display order).
+nonconverged_trajectories <- function(res) {
+  cv <- res$convergence %|0|% convergence_table(res)
+  if (is.null(cv) || !nrow(cv)) return(character(0))
+  natural_order(cv$trajectory[!cv$converged & !cv$failed])
+}
+
+# Models ("continuous", "did") of trajectory `tv` that did not converge.
+nonconverged_models <- function(res, tv) {
+  cv <- res$convergence %|0|% convergence_table(res)
+  m <- cv$models[cv$trajectory == tv & !cv$failed & !cv$converged]
+  if (!length(m) || !nzchar(m[1])) return(character(0))
+  strsplit(m[1], ", ", fixed = TRUE)[[1]]
+}
+
+# Human-readable model names ("continuous-time", "difference-in-differences" or
+# the short "DiD").
+model_words <- function(models, short = FALSE) {
+  w <- c(continuous = "continuous-time", did = if (short) "DiD" else "difference-in-differences")
+  unname(w[models])
+}
+
+# TRUE where an agreement tag rests on a model that did not converge: "slope
+# only" and "both" rest on the continuous-time model, "DiD only" and "both" on
+# the DiD model. `bad` is nonconverged_models() of the tag's trajectory.
+tag_unconverged <- function(tag, bad) {
+  !is.na(tag) & ((tag %in% c("both", "slope only") & "continuous" %in% bad) |
+                 (tag %in% c("both", "DiD only") & "did" %in% bad))
+}
+
+# Short note naming the non-converged fits of an analysis ("" when none), e.g.
+# "Not converged: Traj 2 (continuous-time fit)".
+nonconverged_note <- function(res, short = FALSE) {
+  nc <- nonconverged_trajectories(res)
+  if (!length(nc)) return("")
+  parts <- vapply(nc, function(tv) {
+    what <- paste(model_words(nonconverged_models(res, tv), short), collapse = " and ")
+    if (identical(tv, "all")) sprintf("%s fit", what) else sprintf("%s (%s fit)", tv, what)
+  }, character(1))
+  paste0("Not converged: ", paste(parts, collapse = "; "))
 }
 
 # ---- one-row-per-trajectory summary ------------------------------------------
@@ -308,7 +379,12 @@ summary_table <- function(res, rule = "holm") {
   attr(out, "ref") <- ref
   attr(out, "rule") <- rule
   attr(out, "scale") <- res_scale(res)
-  attr(out, "unit") <- if (identical(analysis_structure(res), "subject")) "Series" else "Clones"
+  attr(out, "unit") <- if (identical(analysis_structure(res), "subject")) "Subjects" else "Units"
+  # Fits that failed lme4's convergence checks: "" when converged, else the
+  # model(s), e.g. "continuous-time". Shown as a dagger on screen.
+  out$not_converged <- vapply(out$trajectory, function(tv)
+    paste(model_words(nonconverged_models(res, tv)), collapse = ", "), character(1),
+    USE.NAMES = FALSE)
   out
 }
 
@@ -317,6 +393,7 @@ summary_display <- function(st) {
   if (!nrow(st)) return(st)
   arms <- attr(st, "arms"); ref <- attr(st, "ref")
   keep <- c("trajectory", "pattern", "clones_total", "clones_ref",
+            if ("not_converged" %in% names(st)) "not_converged",
             unlist(lapply(arms, function(a) paste0(c("effect__", "p__", "tag__",
                                                      "omni_pkg__", "omni_int__"), a))))
   out <- st[, keep, drop = FALSE]

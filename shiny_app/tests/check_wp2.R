@@ -181,7 +181,9 @@ shiny::testServer(app, {
     v <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(v), sprintf("demo: output %s renders (%s)", o, if (isTRUE(v)) "ok" else v))
   }
-  ok(grepl("Series", output[["datatab-validation"]]$html), "validation card reads 'Series'")
+  ok(grepl("Subjects", output[["datatab-validation"]]$html) &&
+     !grepl("Series|Units", output[["datatab-validation"]]$html),
+     "validation card counts subjects only (no 'Series' or 'Units' item)")
   ok(grepl("subject only", output[["fit-status"]]$html), "sidebar status labels the subject-only random intercept")
   ok(grepl("Explore results", output[["overview-cta"]]$html), "demo: Overview CTA reads Explore results after the fit")
 

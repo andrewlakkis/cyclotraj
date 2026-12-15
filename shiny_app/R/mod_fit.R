@@ -4,7 +4,7 @@
 # Fitting rule, the same for every data source: a dataset is fitted
 # automatically once it is ready (a bundled example on selection, an upload
 # once its column mapping is complete); later setting changes never refit on
-# their own, they mark the results "Settings changed" until Fit models is
+# their own, they mark the results "Settings changed" until Refit is
 # pressed. Selecting another dataset resets the settings (mod_data.R).
 #
 # A precomputed example fit (data/example_fit.rds) is used whenever its key
@@ -88,6 +88,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
       if (is.null(res$effects)) res <- enrich_analysis(res)
       if (is.null(res$structure)) res$structure <- "nested"
       if (is.null(res$ref_week)) res$ref_week <- ref_week_of(res$data)
+      if (is.null(res$convergence)) res$convergence <- convergence_table(res)
       res$key <- key
       res
     }) |>
@@ -135,12 +136,12 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
       lines <- list(
         shiny::tags$b("Loaded: "),
         if (isTRUE(data$no_clone()))
-          sprintf("%d series (one per subject), %d arms", nlevels(d$patient_id), nlevels(d$treatment))
+          sprintf("%d subjects (one series each), %d arms", nlevels(d$patient_id), nlevels(d$treatment))
         else if (identical(attr(d, "cyclotraj_family"), "gaussian"))
           sprintf("%s units, %d subjects, %d arms (continuous outcome)",
                   format(nlevels(d$clone_id), big.mark = ","), nlevels(d$patient_id),
                   nlevels(d$treatment))
-        else sprintf("%s clones, %d patients, %d arms", format(nlevels(d$clone_id), big.mark = ","),
+        else sprintf("%s units, %d subjects, %d arms", format(nlevels(d$clone_id), big.mark = ","),
                      nlevels(d$patient_id), nlevels(d$treatment)),
         shiny::br(), shiny::tags$b("Reference: "), arm_label(levels(d$treatment)[1]),
         sprintf(", week %s", levels(d$timepoint_cat)[1]),
@@ -148,16 +149,18 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
         data_re_label(data))
       if (st != "fitted") {
         lines <- c(lines, list(shiny::br(), shiny::span(class = "text-muted",
-          if (st == "failed") "Fit failed: press Fit models to retry." else "Fitting...")))
+          if (st == "failed") "Fit failed: press Refit to retry." else "Fitting...")))
       } else {
         fitted <- analysis()
         nf <- nrow(fitted$failed)
+        nc <- length(nonconverged_trajectories(fitted))
         lines <- c(lines, list(shiny::br(), shiny::tags$b("Fitted: "),
-          sprintf("%d trajectories%s", length(fitted$trajectories),
-                  if (nf) sprintf(", %d failed", nf) else "")))
+          sprintf("%s%s%s", n_trajectories(length(fitted$trajectories)),
+                  if (nf) sprintf(", %d failed", nf) else "",
+                  if (nc) sprintf(", %d not converged", nc) else "")))
         if (stale()) lines <- c(lines, list(shiny::br(), shiny::span(class = "text-warning fw-semibold",
           fontawesome::fa("triangle-exclamation", a11y = "deco"),
-          " Settings changed since the last fit: press Fit models to update.")))
+          " Settings changed since the last fit: press Refit to update.")))
       }
       shiny::tags$div(class = "small", lines)
     })
@@ -203,11 +206,12 @@ no_fit_card <- function(ns, state, structure = "nested", family = "binomial",
       role = "status",
       shiny::span(class = "me-auto", fontawesome::fa("triangle-exclamation", a11y = "deco"),
                   " Settings changed: these results are from the last fit."),
-      fit_main_button("Refit models", class = "btn-sm")))
+      fit_main_button("Refit", class = "btn-sm")))
   }
   body <- switch(state,
     no_file = shiny::tagList(
-      shiny::p(class = "fw-semibold mb-1", "Upload a CSV in the sidebar to begin."),
+      shiny::p(class = "fw-semibold mb-1",
+        sprintf("Upload a data file (%s) in the sidebar to begin.", UPLOAD_FORMATS)),
       shiny::p(class = "small text-muted mb-2", upload_columns_line(structure, family)),
       if (!identical(family, "gaussian"))
         shiny::downloadButton(ns("nofit_template"), "Download template CSV",
@@ -215,7 +219,7 @@ no_fit_card <- function(ns, state, structure = "nested", family = "binomial",
                               icon = shiny::icon("download"))),
     invalid = shiny::p(class = "mb-0",
       "Complete the column mapping in the sidebar to begin (see the Data tab)."),
-    failed = shiny::p(class = "mb-0", "The fit failed: check the Data tab, then press Fit models."),
+    failed = shiny::p(class = "mb-0", "The fit failed: check the Data tab, then press Refit."),
     shiny::div(class = "d-flex align-items-center",
       shiny::span(class = "spinner-border spinner-border-sm me-2", `aria-hidden` = "true"),
       "Fitting models..."))

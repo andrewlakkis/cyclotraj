@@ -7,15 +7,15 @@
 
 OVERVIEW_LEAD <- "Test whether treatment groups differ in how tracked units change over time."
 
-# Button in the main panel that presses the sidebar "Fit models" task button,
+# Button in the main panel that presses the sidebar "Refit" task button,
 # so busy state and fitting logic stay in one place (mod_data / mod_fit).
 # The target id is the namespaced sidebar button (mod_data_ui("data"), id "fit").
 # www/overview.js marks it busy and, once the fit is done, moves keyboard
 # focus to the Explore button that replaces it.
-fit_main_button <- function(label = "Fit models", target = "data-fit", class = "") {
+fit_main_button <- function(label = "Refit", target = "data-fit", class = "") {
   shiny::tags$button(type = "button", class = paste("btn btn-primary fit-main-btn", class),
     `aria-controls` = target, `data-fit-target` = target,
-    fontawesome::fa("play", a11y = "deco"), " ", label)
+    fontawesome::fa("rotate", a11y = "deco"), " ", label)
 }
 
 mod_overview_ui <- function(id) {
@@ -60,8 +60,8 @@ mod_overview_server <- function(id, data, fit) {
         role = "status",
         shiny::span(class = "me-auto",
           fontawesome::fa("triangle-exclamation", a11y = "deco"),
-          " Settings changed. Refit to update the results."),
-        fit_main_button("Refit models"))
+          " Settings changed: press Refit to update the results."),
+        fit_main_button("Refit"))
     })
 
     # ---- one call to action, chosen by state -------------------------------------

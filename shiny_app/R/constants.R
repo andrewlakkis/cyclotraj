@@ -85,22 +85,43 @@ default_reference_arm <- function(v) {
   natural_order(v)[1]
 }
 
-# Colours keyed by raw code. Unknown arms take hcl.colors(n, "Dark 3"),
-# assigned in natural order so the order of `levels` does not change them.
+# Colours keyed by raw code: the one place arm colours are assigned. Known
+# codes take their ARM_MAP colour. Unknown arms take hcl.colors(n, "Dark 3"),
+# assigned in natural order over the FULL arm set of the data, so an arm keeps
+# its colour whichever arms a view shows, a trajectory contains or an export
+# draws. That set is `all` when given; otherwise, inside the app, the arm
+# levels of the current fit (set_arm_universe()); otherwise `levels` itself.
+# Returns a palette named by `levels` only (the arms being drawn).
 # dark = TRUE: the reference grey #4D4D4D has a contrast of only about 1.9:1
 # against the dark background #1D1F21 (below the 3:1 minimum for graphics), so
 # in dark mode only it is lightened to #9A9A9A (about 6:1). All other arm
 # colours are identical in both modes.
-arm_palette <- function(levels, dark = FALSE) {
+arm_palette <- function(levels, dark = FALSE, all = NULL) {
   levels <- unique(as.character(levels))
+  levels <- levels[!is.na(levels)]
+  universe <- unique(c(as.character(all %|0|% session_arm_universe()), levels))
   out <- ARM_MAP$colour[match(levels, ARM_MAP$code)]
   miss <- is.na(out)
   if (any(miss)) {
-    unk <- natural_order(levels[miss])
+    unk <- natural_order(universe[is.na(match(universe, ARM_MAP$code))])
     out[miss] <- grDevices::hcl.colors(length(unk), palette = "Dark 3")[match(levels[miss], unk)]
   }
   if (isTRUE(dark)) out[!is.na(out) & toupper(out) == "#4D4D4D"] <- DARK_REF_GREY
   stats::setNames(out, levels)
+}
+
+# Arm set of the current fit, read by arm_palette() when a caller does not pass
+# `all` (per-trajectory plots see only the arms present in that trajectory).
+# app.R registers a function returning the fitted data's treatment levels.
+set_arm_universe <- function(session, levels_fn) {
+  session$userData$cyclo_arm_levels <- levels_fn
+  invisible(NULL)
+}
+session_arm_universe <- function() {
+  s <- shiny::getDefaultReactiveDomain()
+  f <- if (!is.null(s)) tryCatch(s$userData$cyclo_arm_levels, error = function(e) NULL)
+  if (!is.function(f)) return(NULL)
+  tryCatch(as.character(shiny::isolate(f())), error = function(e) NULL)
 }
 
 # ---- dark mode -----------------------------------------------------------------
@@ -138,6 +159,21 @@ badge_fill <- function(hex, min_ratio = 4.6) {
     if (contrast_ratio(col, "#FFFFFF") >= min_ratio) return(col)
   }
   "#000000"
+}
+
+# A colour of the same hue readable as text on `bg` (at least `min_ratio`:1):
+# darkened toward black on a light background, lightened toward white on a
+# dark one. Unchanged when it already passes.
+readable_col <- function(hex, bg = "#FFFFFF", min_ratio = 4.5) {
+  if (contrast_ratio(hex, bg) >= min_ratio) return(hex)
+  rgb0 <- grDevices::col2rgb(hex)[, 1]
+  light_bg <- rel_luminance(bg) > 0.18
+  for (s in seq(0.01, 1, by = 0.01)) {
+    v <- if (light_bg) rgb0 * (1 - s) else rgb0 + (255 - rgb0) * s
+    col <- grDevices::rgb(t(round(v)), maxColorValue = 255)
+    if (contrast_ratio(col, bg) >= min_ratio) return(col)
+  }
+  if (light_bg) "#000000" else "#FFFFFF"
 }
 
 # Mixed numeric sort ("Traj 2" before "Traj 10").
@@ -200,13 +236,14 @@ omni_df <- function(res, test = "int") {
   }
   c(continuous = one("continuous"), did = one("did"))
 }
-# "df 1 (continuous) / 3 (DiD)" from the fitted tests; generic text when unknown.
+# "df: 1 continuous-time, 3 DiD" from the fitted tests (no nested parentheses
+# when shown inside a parenthesis); generic text when unknown.
 omni_df_text <- function(res, test = "int") {
   d <- omni_df(res, test)
   if (anyNA(d)) return(if (identical(test, "int"))
-    "df 1 (continuous) / one per post-reference week (DiD)"
-    else "df 2 (continuous) / one more than the post-reference weeks (DiD)")
-  sprintf("df %s (continuous) / %s (DiD)", d[["continuous"]], d[["did"]])
+    "df: 1 continuous-time, one per post-reference week DiD"
+    else "df: 2 continuous-time, one more than the post-reference weeks DiD")
+  sprintf("df: %s continuous-time, %s DiD", d[["continuous"]], d[["did"]])
 }
 
 # Note shown wherever the cyclotraj joint Wald test appears; the df are read
@@ -216,18 +253,20 @@ joint_wald_note <- function(res = NULL) paste0(
   omni_df_text(res, "int"), "); level and shape adds the reference-week difference.")
 
 PATIENT_RE_NOTE <- paste(
-  "Patient random effect estimated at about 0; with treatment assigned per",
-  "patient, P values may be optimistic.")
+  "Subject random effect estimated at about 0; with treatment assigned per",
+  "subject, P values may be optimistic.")
 
-FREQ_YLAB <- "Typical-clone frequency (%)\n(random effects at 0)"
+FREQ_YLAB <- "Typical-unit frequency (%)\n(random effects at 0)"
 SUBJECT_FREQ_YLAB <- "Typical-subject frequency (%)\n(random effects at 0)"
 
-# Words for the tracked unit: clones when units are nested in subjects, one
-# series per subject otherwise. n = 1 gives the singular.
+# Words for the tracked unit: units when they are nested in subjects (the UI
+# says unit and subject throughout, whatever the data hold), subjects when each
+# subject has one series (counts then say "subjects", never "series"). n = 1
+# gives the singular.
 unit_noun <- function(structure = "nested", n = 2) {
   subject <- identical(structure, "subject")
   if (subject) { if (n == 1) "subject" else "subjects" }
-  else { if (n == 1) "clone" else "clones" }
+  else { if (n == 1) "unit" else "units" }
 }
 
 # ---- subject-level demo and data sources ------------------------------------
@@ -246,6 +285,9 @@ DATA_SOURCES <- c("Example data (synthetic)" = "example",
 safe_filename <- function(x) gsub("[^A-Za-z0-9_.-]", "_", x)
 
 HOLM_RULE_TEXT <- "Holm-adjusted within model and trajectory"
+
+# "1 trajectory", "6 trajectories".
+n_trajectories <- function(n) sprintf("%d trajector%s", n, if (n == 1) "y" else "ies")
 rule_text <- function(rule) if (identical(rule, "raw")) "unadjusted" else HOLM_RULE_TEXT
 
 # ---- outcome family (binomial counts or a Gaussian continuous outcome) -------

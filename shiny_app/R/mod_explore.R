@@ -3,7 +3,7 @@
 # Definitions only. Returns list(traj): the selected trajectory (reactive).
 # =============================================================================
 
-EXPLORE_TABLES <- c("Omnibus tests (joint Wald)" = "omnibus",
+EXPLORE_TABLES <- c("Joint Wald tests (omnibus, secondary)" = "omnibus",
                     "Slopes, all pairs (Tukey)" = "slopes",
                     "Difference-in-differences, all pairs (Tukey)" = "did_all",
                     "Marginal means (emmeans)" = "emm",
@@ -50,8 +50,9 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Effects", TIPS$effects), value = "effects",
         icon = fontawesome::fa("arrows-left-right-to-line"),
         how_to_read(
-          shiny::p("Each point compares one arm with the reference (above the null: rises",
-            "faster), with a 95% CI; filled points are significant under the sidebar rule.")),
+          shiny::p("Each point compares one arm with the reference, with a 95% CI: right of",
+            "the dashed line (forest) or above it (by week) means a faster rise. Filled",
+            "points are significant under the sidebar rule.")),
         bslib::layout_columns(col_widths = c(12, 12), fill = FALSE,
           fixed_plot(ns("forest"), 420),
           fixed_plot(ns("did_week"), 340)),
@@ -130,7 +131,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     # Table picker wording follows the family (joint F tests for Gaussian fits).
     shiny::observeEvent(gauss(), {
       ch <- EXPLORE_TABLES
-      if (gauss()) names(ch)[ch == "omnibus"] <- "Omnibus tests (joint F, Satterthwaite)"
+      if (gauss()) names(ch)[ch == "omnibus"] <- "Joint F tests (omnibus, Satterthwaite)"
       shiny::updateSelectInput(session, "tbl_which", choices = ch,
                                selected = input$tbl_which %|0|% "omnibus")
     }, ignoreInit = TRUE)
@@ -189,11 +190,18 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     })
     tkey <- function() list(fit$key(), cur_traj(), dark())
 
+    # Models of this trajectory that failed lme4's convergence checks: chips
+    # resting on them are drawn as outlines and a warning badge is shown.
+    bad_models <- shiny::reactive({
+      d <- diag()
+      if (is.null(d) || !nrow(d)) return(character(0))
+      unique(as.character(d$model[!(d$converged %in% TRUE)]))
+    })
     output$verdict <- shiny::renderUI({
       tags <- agreement_tags(eff(), rule())
-      verdict_chips(tags, ref(), rule())
+      verdict_chips(tags, ref(), rule(), bad_models = bad_models())
     })
-    output$badge <- shiny::renderUI(patient_re_badge(diag()))
+    output$badge <- shiny::renderUI(trajectory_badges(diag()))
 
     # ---- plots: builders take `dark`; downloads always use the light version ----
     b_cont <- function(dk) plot_fit(sub_data(), tr()$continuous, "Continuous-time fit",
@@ -252,7 +260,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     output$tbl_slopes <- reactable::renderReactable(slopes_reactable(slopes_df(), dark()))
     output$tbl_did_all <- reactable::renderReactable(did_all_reactable(did_all_df(), dark(), sc()))
     output$tbl_emm <- reactable::renderReactable(
-      emm_reactable(emm_df(), if (subject()) "subject" else "clone", dark(),
+      emm_reactable(emm_df(), if (subject()) "subject" else "unit", dark(),
                     label = if (gauss()) emm_ylab() else NULL))
     output$tbl_effects <- reactable::renderReactable(effects_reactable(effects_df(), dark(), sc()))
     output$re_struct <- shiny::renderUI(shiny::div(class = "small mb-2",

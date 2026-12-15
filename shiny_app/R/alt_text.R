@@ -35,7 +35,7 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
   ref_lab <- arm_label(ref, ref)
   if (is.null(traj)) traj <- names(res$trajectories)[1]
   subject <- identical(analysis_structure(res), "subject")
-  unit <- if (subject) "subject" else "clone"
+  unit <- if (subject) "subject" else "unit"
   eff <- res$effects[res$effects$trajectory == traj, , drop = FALSE]
   gauss <- is_gaussian(res)
   sc <- res_scale(res)
@@ -47,15 +47,16 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
     heatmap = {
       d <- heatmap_df(res, model, test, rule)
       n_sig <- if (is.null(d)) 0 else sum(d$sig)
-      sprintf(paste0("Heatmap of omnibus ", test_w, " tests for each arm versus %s in %d trajector%s ",
+      # Tiles show the primary 1-df test (heatmap_df in plots.R).
+      sprintf(paste0("Heatmap of 1-df %s tests for each arm versus %s in %d trajector%s ",
                      "(%s model, %s); %d of %d tiles significant %s."),
+              if (gauss) "t" else "Wald",
               ref_lab, length(res$trajectories), if (length(res$trajectories) == 1) "y" else "ies",
               if (model == "did") "difference-in-differences" else "continuous-time",
-              if (test == "int") paste("joint", test_w, "test of change over time")
-              else paste("joint", test_w, "test including the week-0 difference"),
+              if (model == "did") "smallest P over the arm's week terms" else "slope term",
               n_sig, if (is.null(d)) 0L else nrow(d),
               if (identical(rule, "raw")) rule_phrase(rule) else
-                "after Holm adjustment across arms within each trajectory")
+                "after Holm adjustment within each model and trajectory")
     },
     fit_cont = , fit_did = {
       sprintf(paste0("Line chart of the %s fit for %s: %s over weeks in ",
@@ -64,7 +65,7 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
               traj_name(traj), y_q, unit)
     },
     emm = {
-      sprintf("Line chart of DiD marginal means for %s: %s by week for %s.",
+      sprintf("Line chart of difference-in-differences marginal means for %s: %s by week for %s.",
               traj_name(traj), if (gauss) "the marginal mean outcome" else sprintf("typical-%s frequency", unit),
               and_list(arm_label(arm_display_order(levels(res$data$treatment), ref), ref)))
     },
@@ -72,7 +73,7 @@ plot_alt_text <- function(type, res, traj = NULL, rule = "holm", model = "contin
       e <- apply_rule(eff, rule)
       s <- e$arm[e$model == "slope" & e$sig]
       nd <- sum(e$model == "did" & e$sig)
-      sprintf("Forest plot of %s versus %s for %s; %s; %d of %d DiD week effects significant %s.",
+      sprintf("Forest plot of %s versus %s for %s; %s; %d of %d difference-in-differences week effects significant %s.",
               slope_q, ref_lab, traj_name(traj),
               if (length(s)) paste(and_list(arm_label(s)), "significant", rule_phrase(rule))
               else paste("no slope effect significant", rule_phrase(rule)),

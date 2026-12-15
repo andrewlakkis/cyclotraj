@@ -16,7 +16,9 @@ cyclo_reactable_theme <- function(dark = FALSE) {
     inputStyle = list(color = DARK_INK, background = DARK_BG),
     selectStyle = list(color = DARK_INK, background = DARK_BG),
     pageButtonStyle = list(color = DARK_INK),
-    paginationStyle = list(color = DARK_INK)))
+    paginationStyle = list(color = DARK_INK),
+    footerStyle = list(color = DARK_INK, fontWeight = 400, fontSize = "0.8rem",
+                       borderColor = "#454B51")))
   reactable::reactableTheme(
     color = "#1c2b2b", backgroundColor = "#ffffff", borderColor = "#e6ebee",
     stripedColor = "#f6f8f9", highlightColor = "#eaf2f1", cellPadding = "6px 9px",
@@ -25,25 +27,60 @@ cyclo_reactable_theme <- function(dark = FALSE) {
                        fontWeight = 700, borderColor = "#dbe4e8"),
     searchInputStyle = list(color = "#1c2b2b", background = "#fff",
                             borderColor = "#cdd8dc"),
-    paginationStyle = list(color = "#1c2b2b"))
+    paginationStyle = list(color = "#1c2b2b"),
+    footerStyle = list(color = "#1c2b2b", fontWeight = 400, fontSize = "0.8rem"))
 }
 
-# Column definition for a P value: formatted, highlighted when < 0.05.
+# Significant P cells: one amber tint plus bold, the same in every table.
+# Every other P cell keeps the table's own ink (full contrast in both modes).
+# The tint is keyed in the column footer (p_sig_key).
+SIG_TINT <- "#D9A44147"
+p_sig_style <- function(dark = FALSE) list(fontWeight = 700, background = SIG_TINT)
+p_is_sig <- function(p) { p <- suppressWarnings(as.numeric(p)); !is.na(p) & p < 0.05 }
+# Style function for a P column whose significance comes from `p` (one value
+# per row). A factory, so each column keeps its own vector: a closure built
+# in a loop would otherwise see the loop's last value.
+p_sig_style_fn <- function(p, dark = FALSE) {
+  sig <- p_is_sig(p); sty <- p_sig_style(dark)
+  function(value, index) if (isTRUE(sig[index])) sty else list()
+}
+# One-line key under a highlighted P column: tint swatch + "< 0.05".
+p_sig_key <- function(dark = FALSE)
+  htmltools::tags$span(class = "p-sig-key",
+    title = "Shaded and bold: P < 0.05 in this column.",
+    htmltools::tags$span(class = "p-sig-swatch", `aria-hidden` = "true",
+      style = sprintf(paste("display:inline-block;width:0.85em;height:0.85em;margin-right:4px;",
+                            "vertical-align:-1px;border-radius:2px;background:%s;"),
+                      p_sig_style(dark)$background)),
+    "< 0.05")
+
+# Header shown with a one-sentence definition as its tooltip (title
+# attribute; dotted underline, app.css .th-tip).
+tip_header <- function(tip) function(value)
+  htmltools::tags$span(title = tip, class = "th-tip", value)
+
+# Definition tooltip of a P column header, by its adjustment (NULL for raw P).
+p_head_tip <- function(header) {
+  if (grepl("Holm", header, fixed = TRUE)) TIPS$holm
+  else if (grepl("Tukey", header, fixed = TRUE)) TIPS$tukey
+  else NULL
+}
+
+# Column definition for a P value: formatted; bold and tinted when < 0.05,
+# with the key in the footer. Adjusted P headers carry a definition tooltip.
 p_coldef <- function(header, highlight = TRUE, dark = FALSE) {
-  muted <- if (isTRUE(dark)) "#9AA0A6" else "#777"
+  tip <- p_head_tip(header)
   reactable::colDef(
     name = header, align = "right", minWidth = 95,
+    header = if (!is.null(tip)) tip_header(tip),
     cell = function(v) fmt_p(v),
-    style = function(v) {
-      if (!highlight || is.na(v)) return(list())
-      if (v < 0.001) list(background = "#16736B44", fontWeight = 600)
-      else if (v < 0.05) list(background = "#D9A44144", fontWeight = 600)
-      else list(color = muted)
-    })
+    style = function(v) if (highlight && isTRUE(p_is_sig(v))) p_sig_style(dark) else list(),
+    footer = if (highlight) p_sig_key(dark))
 }
 
-num_coldef <- function(header, digits = 3) {
+num_coldef <- function(header, digits = 3, tip = NULL) {
   reactable::colDef(name = header, align = "right",
+                    header = if (!is.null(tip)) tip_header(tip),
                     cell = function(v) if (is.na(v)) "NA" else formatC(v, format = "f", digits = digits))
 }
 
@@ -108,7 +145,7 @@ wald_reactable <- function(df, dark = FALSE) {
     p_int = p_coldef("P (raw)", dark = dark)),
     columnGroups = list(
       reactable::colGroup("Change over time only (joint Wald; interaction terms)",
-                          c("chisq_int", "df_int", "p_int")),
+                          c("chisq_int", "df_int", "p_int"), header = tip_header(TIPS$joint_wald)),
       reactable::colGroup("Level and shape (adds the reference-week difference; sensitivity)",
                           c("chisq_pkg", "df_pkg", "p_pkg"))))
 }
@@ -149,8 +186,10 @@ slopes_ref_table_df <- function(eff, ref = NULL) {
 }
 
 slopes_ref_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
+  or_def <- num_coldef(eff_label(scale, "slope"), 3,
+                       tip = if (identical(scale %|0|% "odds_ratio", "odds_ratio")) TIPS$or_week)
   app_reactable(df, dark = dark, columns = list(
-    or = num_coldef(eff_label(scale, "slope"), 3),
+    or = or_def,
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
     se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p_raw = p_coldef("P (raw)", dark = dark),
@@ -167,10 +206,12 @@ did_ref_table_df <- function(d, ref = NULL) {
 
 did_ref_reactable <- function(df, dark = FALSE) {
   scale <- attr(df, "scale") %|0|% "odds_ratio"
+  binom <- identical(scale %|0|% "odds_ratio", "odds_ratio")
+  or_def <- num_coldef(if (binom) "Ratio of ORs" else eff_label(scale, "did"), 3,
+                       tip = if (binom) TIPS$ror)
   app_reactable(df, dark = dark, columns = list(
     Week = reactable::colDef(name = "Week", align = "right", maxWidth = 80),
-    or = num_coldef(if (identical(scale %|0|% "odds_ratio", "odds_ratio")) "Ratio of ORs"
-                    else eff_label(scale, "did"), 3),
+    or = or_def,
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
     se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
     p_raw = p_coldef("P (raw)", dark = dark),
@@ -246,7 +287,7 @@ emm_table_df <- function(e, ref) {
              stringsAsFactors = FALSE)
 }
 
-emm_reactable <- function(df, unit = "clone", dark = FALSE, label = NULL) {
+emm_reactable <- function(df, unit = "unit", dark = FALSE, label = NULL) {
   if ("mean" %in% names(df))
     return(app_reactable(df, dark = dark, columns = list(
       Week = reactable::colDef(align = "right"),

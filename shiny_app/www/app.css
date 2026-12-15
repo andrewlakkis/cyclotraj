@@ -53,8 +53,32 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 /* Plots that keep their own height inside fillable cards (fixed_plot()). */
 .fixed-plot { min-height: 220px; flex: none; }
 .fixed-plot .shiny-plot-output { flex: none; }
-/* Summary figure: horizontal scroll below its minimum width instead of squashing. */
+/* Summary figure: horizontal scroll below its minimum width instead of squashing.
+   While part of it is hidden, the right (or left) edge fades and a round
+   chevron button near the top scrolls it (www/plot_size.js toggles more-right /
+   more-left on .fig3-wrap); the scrollbar stays visible. */
+.fig3-wrap { position: relative; flex: none; }
 .fig3-scroll { overflow-x: auto; flex: none; }
+.fig3-scroll::-webkit-scrollbar { height: 12px; }
+.fig3-scroll::-webkit-scrollbar-track { background: rgba(127,127,127,0.12); border-radius: 6px; }
+.fig3-scroll::-webkit-scrollbar-thumb { background: rgba(127,127,127,0.55); border-radius: 6px;
+  border: 2px solid transparent; background-clip: padding-box; }
+.fig3-wrap::before, .fig3-wrap::after { content: ""; position: absolute; top: 0; bottom: 12px;
+  width: 30px; pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 1; }
+.fig3-wrap::after { right: 0; background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,0.16)); }
+.fig3-wrap::before { left: 0; background: linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,0.16)); }
+[data-bs-theme="dark"] .fig3-wrap::after { background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,0.55)); }
+[data-bs-theme="dark"] .fig3-wrap::before { background: linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,0.55)); }
+.fig3-wrap.more-right::after, .fig3-wrap.more-left::before { opacity: 1; }
+.fig3-navbar { position: sticky; top: 50vh; height: 0; z-index: 2; }
+.fig3-nav { position: absolute; top: 0; z-index: 2; display: none; width: 2rem; height: 2rem;
+  padding: 0; border-radius: 50%; align-items: center; justify-content: center;
+  background: var(--bs-primary); border-color: var(--bs-primary); color: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.35); }
+.fig3-nav:hover, .fig3-nav:focus-visible { background: var(--bs-primary); color: #fff; filter: brightness(1.12); }
+.fig3-nav.fig3-right { right: 8px; }
+.fig3-nav.fig3-left { left: 8px; }
+.fig3-wrap.more-right .fig3-right, .fig3-wrap.more-left .fig3-left { display: inline-flex; }
 
 /* Initial-load overlay (www/loading.js). */
 #cyclo-loading { position: fixed; inset: 0; z-index: 2000; display: flex;
@@ -88,7 +112,7 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 #idle-overlay h2 { font-size: 1.25rem; margin-bottom: .5rem; }
 
 /* ---- Sidebar (R/mod_data.R) ------------------------------------------------ */
-/* Fit models stays visible at the top of the scrolling sidebar. `.sidebar` is
+/* Refit stays visible at the top of the scrolling sidebar. `.sidebar` is
    the scroll container; the sticky row covers what scrolls beneath it. */
 .sidebar-fit-sticky { position: sticky; top: 0; z-index: 5;
   /* --_sidebar-bg is a translucent tint: lay it over the opaque body colour. */

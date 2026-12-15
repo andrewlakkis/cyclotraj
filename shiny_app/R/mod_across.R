@@ -65,9 +65,11 @@ mod_across_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
 
     output$caption <- shiny::renderUI({
       res <- fit$analysis()
-      shiny::div(class = "small text-muted mb-1", sprintf(
-        "Right of %s: rises faster than %s. Filled points: significant.",
-        format(null_of(res_scale(res))), arm_label(levels(res$data$treatment)[1])))
+      shiny::tagList(
+        shiny::div(class = "small text-muted mb-1", sprintf(
+          "Right of %s: rises faster than %s. Filled points: significant. Text: model that differs (DiD = difference-in-differences).",
+          format(null_of(res_scale(res))), arm_label(levels(res$data$treatment)[1]))),
+        convergence_note_ui(res))
     })
   })
 }

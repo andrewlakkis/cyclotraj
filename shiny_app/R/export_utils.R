@@ -95,11 +95,12 @@ latex_tabular <- function(st) {
   rules <- paste(sprintf("\\cmidrule(lr){%d-%d}", 4 + 3 * (seq_along(arms) - 1),
                          6 + 3 * (seq_along(arms) - 1)), collapse = " ")
   sc <- attr(st, "scale") %|0|% "odds_ratio"
-  head2 <- paste0("Trajectory & Pattern & ", attr(st, "unit") %|0|% "Clones", " (ref.) & ",
+  head2 <- paste0("Trajectory & Pattern & ", attr(st, "unit") %|0|% "Units", " (ref.) & ",
                   paste(rep(sprintf("%s [95\\%% CI] & $P$ & Tag", eff_short(sc)), length(arms)),
                         collapse = " & "), " \\\\")
   body <- vapply(seq_len(nrow(st)), function(i) {
-    cells <- c(cell(st$trajectory[i]), cell(st$pattern[i]),
+    nc_i <- !is.null(st$not_converged) && nzchar(st$not_converged[i] %|0|% "")
+    cells <- c(paste0(cell(st$trajectory[i]), if (nc_i) "$^\\dagger$" else ""), cell(st$pattern[i]),
                sprintf("%d (%d)", st$clones_total[i], st$clones_ref[i]))
     for (a in arms) cells <- c(cells, cell(st[[paste0("effect__", a)]][i]),
                                p_tex(st[[paste0("p__", a)]][i]), cell(st[[paste0("tag__", a)]][i]))
@@ -110,6 +111,9 @@ latex_tabular <- function(st) {
             if (identical(sc, "odds_ratio")) "slope odds ratio per week" else tolower(eff_label(sc, "slope")),
             arm_label(ref), rule_txt),
     "% Requires \\usepackage{booktabs}. Omnibus P values are in the CSV/XLSX export.",
+    if (any(nzchar(st$not_converged %||% ""))) sprintf("%% $\\dagger$ not converged: %s.",
+      paste(sprintf("%s (%s fit)", st$trajectory, st$not_converged)[nzchar(st$not_converged)],
+            collapse = "; ")),
     sprintf("\\begin{tabular}{lll%s}", strrep("lrl", length(arms))),
     "\\toprule", head1, rules, head2, "\\midrule", body, "\\bottomrule", "\\end{tabular}") |>
     paste(collapse = "\n")
@@ -138,7 +142,7 @@ settings_lines <- function(settings, res, rule) {
             if (length(settings$trajectory_exclude)) paste(settings$trajectory_exclude, collapse = ", ") else "(none)"),
     sprintf("trajectory subset: %s",
             if (length(settings$trajectories)) paste(settings$trajectories, collapse = ", ") else "(all)"),
-    sprintf("drop patient random effect: %s", isTRUE(settings$drop_patient)),
+    sprintf("drop subject random effect: %s", isTRUE(settings$drop_patient)),
     sprintf("significance rule: %s", rule_text(rule)),
     sprintf("fitted trajectories: %s", paste(names(res$trajectories), collapse = ", ")),
     sprintf("failed trajectories: %s",
@@ -183,7 +187,7 @@ methods_text <- function(res, settings, rule = "holm", latex = FALSE) {
     u_arm <- tapply(as.character(d$clone_id), d$treatment, function(x) length(unique(x)))
     sprintf("We analysed %d subjects, each contributing units to more than one arm (%s), observed at weeks %s. ",
             n_subj, paste(sprintf("%d %s %s", as.integer(u_arm[arms]),
-                                  if (is_gaussian(res)) "units" else "clones",
+                                  "units",
                                   arm_label(arms)), collapse = ", "), wk_txt)
   } else sprintf("We analysed %d subjects (%s) observed at weeks %s. ", n_subj, arm_txt, wk_txt)
 
@@ -194,7 +198,7 @@ methods_text <- function(res, settings, rule = "holm", latex = FALSE) {
     u <- u[order(match(names(u), arms))]
     sprintf("%s comprised %d %s (%s) and %d observations",
             if (tv == "all") "The analysed data" else tv,
-            length(unique(s$clone_id)), if (subject) "series" else if (is_gaussian(res)) "units" else "clones",
+            length(unique(s$clone_id)), if (subject) "subjects" else "units",
             paste(sprintf("%d %s", as.integer(u), arm_label(names(u))), collapse = ", "),
             nrow(s))
   }, character(1))
@@ -213,15 +217,15 @@ methods_text <- function(res, settings, rule = "holm", latex = FALSE) {
            " included one random intercept, for subject (", tolower(substr(SUBJECT_RE_LABEL, 1, 1)),
            substring(SUBJECT_RE_LABEL, 2), ")")
   } else if (isTRUE(res$drop_patient)) {
-    "The models included a random intercept for clone only; the patient random intercept was omitted as a sensitivity analysis"
-  } else "The models included random intercepts for clone and for patient"
+    "The models included a random intercept for unit only; the subject random intercept was omitted as a sensitivity analysis"
+  } else "The models included random intercepts for unit and for subject"
   flag_sentence <- if (n_fit && n_flag == 0) sprintf(
     "None of the %d fits was singular or had a %s random-effect standard deviation of about 0.",
-    n_fit, if (subject) "subject" else "patient") else if (n_fit) sprintf(paste0(
+    n_fit, "subject") else if (n_fit) sprintf(paste0(
     "%d of %d fits were singular or had a %s random-effect standard deviation of about 0;",
     " because treatment is assigned at the %s level, Wald inference on the treatment-by-time",
     " terms may then be anti-conservative."), n_flag, n_fit,
-    if (subject) "subject" else "patient", if (subject) "subject" else "patient") else ""
+    "subject", "subject") else ""
 
   gauss <- is_gaussian(res)
   model_sentence <- if (gauss) {

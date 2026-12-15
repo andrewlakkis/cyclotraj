@@ -51,7 +51,7 @@ mod_export_server <- function(id, fit, rule, settings) {
       shiny::tagList(
         if (isTRUE(fit$stale())) shiny::div(class = "small text-warning mb-1", role = "status",
           fontawesome::fa("triangle-exclamation", a11y = "deco"),
-          " Settings changed since the last fit, so this paragraph describes the last fit and every download is disabled. Press Fit models to update and re-enable them."),
+          " Settings changed since the last fit, so this paragraph describes the last fit and every download is disabled. Press Refit to update and re-enable them."),
         # First lines only until "Show all" is pressed (app.css .methods-clamp).
         shiny::p(id = ns("methods_p"), class = "methods-clamp", methods_text(res(), settings(), rule())),
         shiny::tags$button(type = "button", class = "btn btn-link btn-sm p-0",
@@ -72,7 +72,7 @@ mod_export_server <- function(id, fit, rule, settings) {
     })
     # Server-side guard as well, in case a stale link is followed anyway.
     not_stale <- function() shiny::validate(shiny::need(!downloads_disabled(),
-      "Settings changed since the last fit: press Fit models before exporting."))
+      "Settings changed since the last fit: press Refit before exporting."))
     output$repro <- shiny::renderText(reproduce_script(settings(), rule()))
 
     zip_handler <- function() shiny::downloadHandler(
