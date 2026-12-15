@@ -101,7 +101,7 @@ ui <- page_navbar(
     useBusyIndicators(spinners = TRUE, pulse = TRUE),
     div(id = "cyclo-loading", role = "status", `aria-live` = "polite", `aria-busy` = "true",
         div(class = "spinner-border", `aria-hidden` = "true"),
-        div(class = "fw-semibold", "Loading the analysis"))),
+        span(class = "visually-hidden", "Loading"))),
 
   sidebar = sidebar(
     width = 320, title = "Data and settings",
