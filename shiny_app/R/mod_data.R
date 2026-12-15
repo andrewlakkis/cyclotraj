@@ -3,7 +3,8 @@
 # patient random-effect switch, the Fit button. Definitions only.
 #
 # Returns a list of reactives: prepared, data_key, ref, source, drop_patient,
-# design, no_clone, family, re_opts, fit_click.
+# design, no_clone, family, re_opts, epoch (dataset changes), fit_click.
+# Selecting another dataset resets the analysis settings to their defaults.
 # =============================================================================
 
 FIELD_LABELS <- c(clone = "Unit (e.g. clone)", patient = "Subject (e.g. patient)",
@@ -32,12 +33,11 @@ mod_data_ui <- function(id) {
     # The main action, pinned to the top of the scrolling sidebar (www/app.css,
     # .sidebar-fit-sticky). The DOM id must stay `data-fit`: the Overview
     # panel's own Fit button clicks it.
-    # (conditionalPanel renders with display: contents, so the sticky box is
-    # the inner div.)
-    shiny::conditionalPanel(sprintf("input['%s'] != 'example'", ns("source")),
-      shiny::div(class = "sidebar-fit-sticky",
-        bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play", a11y = "deco"),
-                                 class = "w-100"))),
+    # Shown for every source: each dataset fits once automatically, and the
+    # button refits after a setting change (mod_fit.R).
+    shiny::div(class = "sidebar-fit-sticky",
+      bslib::input_task_button(ns("fit"), "Fit models", icon = fontawesome::fa("play", a11y = "deco"),
+                               class = "w-100")),
     bslib::accordion(id = ns("sb_acc"), multiple = TRUE, open = c("data", "refs", "inference"),
       class = "sidebar-sections",
       bslib::accordion_panel("Data", value = "data",
@@ -120,7 +120,65 @@ mod_data_server <- function(id) {
     ns <- session$ns
 
     source <- shiny::reactive(input$source %|0|% "example")
-    drop_patient_in <- shiny::reactive(isTRUE(input$drop_patient))
+
+    # ---- analysis settings, reset when the dataset changes -------------------
+    # Each setting follows its input but is held here, so a reset applies at
+    # once (before the browser echoes the updated control): new data are never
+    # analysed with settings chosen for the previous data. NULL = default.
+    held_rv <- list()
+    hold <- function(name) {
+      rv <- shiny::reactiveVal(NULL)
+      shiny::observeEvent(input[[name]], rv(list(input[[name]])),
+                          ignoreNULL = FALSE, ignoreInit = TRUE)
+      held_rv[[name]] <<- rv
+      function() rv()[[1]]   # NULL when at the default
+    }
+    h_ref <- hold("ref"); h_ref_week <- hold("ref_week"); h_traj_keep <- hold("traj_keep")
+    h_drop <- hold("drop_patient"); h_transform <- hold("transform"); h_offset <- hold("offset")
+    h_re_s <- hold("re_subject_slope"); h_re_u <- hold("re_unit_slope"); h_re_t <- hold("re_trt_time")
+
+    # The dataset: the source, plus the file for uploads. `epoch` counts
+    # dataset changes (the fit module fits each new epoch once).
+    dataset_id <- shiny::reactive(list(source(),
+      if (identical(source(), "upload")) input$file$datapath))
+    epoch <- shiny::reactiveVal(0L)
+    # Whether any setting differs from its default, as last seen (so the reset
+    # below can tell whether to say so). Effective values are compared with the
+    # defaults: controls drawn by renderUI send their first (default) value
+    # after start-up, which alone must not count as a change.
+    nondefault <- shiny::reactive({
+      safe <- function(f, dflt = NULL) tryCatch(f(), error = function(e) dflt)
+      r <- safe(ref); d <- safe(default_ref)
+      w <- safe(ref_week); tv <- safe(timepoint_values, character(0))
+      ex <- excl_rv()
+      isTRUE(h_drop()) || isTRUE(h_re_s()) || isTRUE(h_re_u()) || isTRUE(h_re_t()) ||
+        identical(h_transform(), "none") || !identical(offset(), 1) ||
+        length(safe(traj_keep)) > 0 ||
+        (!is.null(ex) && !setequal(ex, safe(default_exclude, character(0)))) ||
+        (!is.null(r) && !identical(r, d)) || (!is.null(w) && length(tv) && !identical(w, tv[1])) ||
+        identical(session$rootScope()$input$sig_rule, "raw")
+    })
+    was_nondefault <- FALSE
+    shiny::observe(was_nondefault <<- isTRUE(tryCatch(nondefault(), error = function(e) FALSE)))
+    # Runs before everything else in its flush (priority), so the new dataset
+    # is prepared and keyed with the defaults straight away.
+    shiny::observeEvent(dataset_id(), {
+      for (rv in held_rv) rv(NULL)
+      excl_rv(NULL)
+      bslib::update_switch("drop_patient", value = FALSE, session = session)
+      for (cb in c("re_subject_slope", "re_unit_slope", "re_trt_time"))
+        shiny::updateCheckboxInput(session, cb, value = FALSE)
+      shiny::updateSelectInput(session, "transform", selected = "log")
+      shiny::updateNumericInput(session, "offset", value = 1)
+      shiny::updateSelectInput(session$rootScope(), "sig_rule", selected = "holm")
+      if (was_nondefault)
+        shiny::showNotification("New data: settings reset to their defaults.",
+                                type = "message", duration = 5)
+      was_nondefault <<- FALSE
+      epoch(epoch() + 1L)
+    }, ignoreInit = TRUE, priority = 100)
+
+    drop_patient_in <- shiny::reactive(isTRUE(h_drop()))
     # The bundled sources have a fixed structure; the radio applies to uploads
     # only (a leftover "subject" choice must not pool the nested examples).
     structure_in <- shiny::reactive({
@@ -134,22 +192,16 @@ mod_data_server <- function(id) {
       else if (identical(source(), "upload") && identical(input$outcome_type, "gaussian")) "gaussian"
       else "binomial"
     })
-    # The bundled continuous example is documented on the log scale; do not let
-    # it inherit a transform/offset chosen for an earlier upload.
-    shiny::observeEvent(input$source, {
-      if (identical(input$source, "continuous_example")) {
-        shiny::updateSelectInput(session, "transform", selected = "log")
-        shiny::updateNumericInput(session, "offset", value = 1)
-      }
-    }, ignoreInit = TRUE)
-    transform <- shiny::reactive(if (identical(input$transform, "none")) "none" else "log")
+    transform <- shiny::reactive(if (identical(h_transform(), "none")) "none" else "log")
     offset <- shiny::reactive({
-      o <- suppressWarnings(as.numeric(input$offset))
+      o <- h_offset()
+      if (is.null(o)) return(1)
+      o <- suppressWarnings(as.numeric(o))
       if (length(o) != 1 || is.na(o) || o < 0) 1 else o
     })
-    re_opts <- shiny::reactive(list(subject_slope = isTRUE(input$re_subject_slope),
-                                    unit_slope = isTRUE(input$re_unit_slope),
-                                    trt_time = isTRUE(input$re_trt_time)))
+    re_opts <- shiny::reactive(list(subject_slope = isTRUE(h_re_s()),
+                                    unit_slope = isTRUE(h_re_u()),
+                                    trt_time = isTRUE(h_re_t())))
 
     raw <- shiny::reactive({
       if (source() == "example") return(cyclotraj::read_example_data())
@@ -278,6 +330,7 @@ mod_data_server <- function(id) {
     })
 
     output$ref_ui <- shiny::renderUI({
+      epoch()   # redrawn at the default when the dataset changes
       v <- treatment_values()
       if (!isTRUE(length(v) > 0)) return(NULL)
       ord <- arm_display_order(v, default_ref())
@@ -286,7 +339,7 @@ mod_data_server <- function(id) {
     })
 
     ref <- shiny::reactive({
-      r <- input$ref
+      r <- h_ref()
       v <- treatment_values()
       if (!is.null(r) && length(r) == 1 && r %in% v) r else default_ref()
     })
@@ -298,15 +351,16 @@ mod_data_server <- function(id) {
       as.character(v)
     })
     output$ref_week_ui <- shiny::renderUI({
+      epoch()
       v <- timepoint_values()
       if (length(v) < 2) return(NULL)
-      cur <- shiny::isolate(input$ref_week)
+      cur <- shiny::isolate(h_ref_week())
       shiny::selectInput(ns("ref_week"), label_tip("Reference timepoint (DiD baseline)", TIPS$ref_week),
                          stats::setNames(v, paste("week", v)),
                          selected = if (isTRUE(cur %in% v)) cur else v[1])
     })
     ref_week <- shiny::reactive({
-      v <- timepoint_values(); r <- input$ref_week
+      v <- timepoint_values(); r <- h_ref_week()
       if (!is.null(r) && length(r) == 1 && r %in% v) r else v[1] %|0|% NULL
     })
 
@@ -317,8 +371,7 @@ mod_data_server <- function(id) {
       v <- unique(as.character(v)); natural_order(v[!is.na(v)])
     })
     default_exclude <- shiny::reactive(intersect("Other", traj_labels()))
-    excl_rv <- shiny::reactiveVal(NULL)      # NULL = default
-    shiny::observeEvent(list(source(), input$file), excl_rv(NULL), ignoreInit = TRUE)
+    excl_rv <- shiny::reactiveVal(NULL)      # NULL = default (reset with the dataset)
     shiny::observeEvent(input$traj_exclude, excl_rv(input$traj_exclude %|0|% character(0)),
                         ignoreNULL = FALSE, ignoreInit = TRUE)
     traj_exclude <- shiny::reactive({
@@ -326,11 +379,12 @@ mod_data_server <- function(id) {
       if (is.null(e)) default_exclude() else intersect(e, traj_labels())
     })
     output$traj_ui <- shiny::renderUI({
+      epoch()
       lab <- traj_labels()
       if (!length(lab)) return(NULL)
       cur_ex <- shiny::isolate(traj_exclude())
       kept <- setdiff(lab, cur_ex)
-      cur_keep <- intersect(shiny::isolate(input$traj_keep), kept)
+      cur_keep <- intersect(shiny::isolate(h_traj_keep()), kept)
       bslib::accordion(open = FALSE, class = "mb-2",
         bslib::accordion_panel("Trajectories", icon = fontawesome::fa("filter", a11y = "deco"),
           shiny::selectizeInput(ns("traj_exclude"), "Exclude trajectory labels", lab,
@@ -341,7 +395,7 @@ mod_data_server <- function(id) {
           shiny::helpText(class = "small", "Leave empty to fit every remaining trajectory.")))
     })
     traj_keep <- shiny::reactive({
-      k <- input$traj_keep
+      k <- h_traj_keep()
       k <- intersect(k %|0|% character(0), setdiff(traj_labels(), traj_exclude()))
       if (length(k)) k else NULL
     })
@@ -436,9 +490,7 @@ mod_data_server <- function(id) {
                       "outcome measured weekly over weeks %s to %s, modelled on the log scale",
                       "by default."),
                 n_u, n_s, if (is.na(n_u)) NA else round(n_u / n_s), n_a,
-                if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2]),
-        "If models were already fitted in this session it fits on selection;",
-        "otherwise press Fit models.")
+                if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2]))
     })
 
     design <- shiny::reactive({
@@ -526,7 +578,7 @@ mod_data_server <- function(id) {
          structure_input = structure_in,
          drop_patient = drop_patient, design = design, no_clone = no_clone,
          structure = structure, ref_week = ref_week, settings = settings,
-         family = family, re_opts = re_opts,
+         family = family, re_opts = re_opts, epoch = shiny::reactive(epoch()),
          fit_click = shiny::reactive(fit_n()))
   })
 }
@@ -535,6 +587,8 @@ mod_data_server <- function(id) {
 mod_datatab_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::nav_panel("Data", icon = fontawesome::fa("table"), value = "data",
+    shiny::uiOutput(ns("nofit")),
+    shiny::conditionalPanel("output['fit-state'] != 'no_file'",
     shiny::uiOutput(ns("validation")),
     bslib::card(
       bslib::card_header(fontawesome::fa("list-check", a11y = "deco"), " Design checks"),
@@ -545,11 +599,12 @@ mod_datatab_ui <- function(id) {
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("table", a11y = "deco"),
                          shiny::textOutput(ns("preview_title"), inline = TRUE)),
-      bslib::card_body(reactable::reactableOutput(ns("preview")))))
+      bslib::card_body(reactable::reactableOutput(ns("preview"))))))
 }
 
-mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE)) {
+mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NULL) {
   shiny::moduleServer(id, function(input, output, session) {
+    if (!is.null(fit)) fit_gate_server(output, session, fit, only = "no_file")
     output$validation <- shiny::renderUI(validation_card(data$validation()))
     output$design <- reactable::renderReactable(design_reactable(data$design(), dark()))
     output$preview_title <- shiny::renderText(if (identical(data$structure(), "subject"))

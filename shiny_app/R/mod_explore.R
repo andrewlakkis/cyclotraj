@@ -17,6 +17,7 @@ mod_explore_ui <- function(id) {
     sprintf("input.tbl_which == '%s'", value), ns = ns, ...)
   bslib::nav_panel("Explore a trajectory", icon = fontawesome::fa("magnifying-glass-chart"),
     value = "explore",
+    fit_gated(ns,
     shiny::uiOutput(ns("failed")),
     bslib::layout_columns(
       fill = FALSE, col_widths = c(4, 8),
@@ -38,7 +39,9 @@ mod_explore_ui <- function(id) {
           # has no effect, so it is shown for count (binomial) fits only
           shiny::conditionalPanel(sprintf("!output['%s']", ns("is_gauss")),
             bslib::input_switch(ns("log_y"), "Log scale (y)", TRUE))),
-        bslib::layout_columns(col_widths = c(6, 6, 12), fill = FALSE,
+        # side by side from 1200 px; stacked below, where half width is too narrow
+        bslib::layout_columns(col_widths = bslib::breakpoints(sm = c(12, 12, 12), xl = c(6, 6, 12)),
+                              fill = FALSE,
           fixed_plot(ns("fit_cont"), fit_plot_height(4)),
           fixed_plot(ns("fit_did"), fit_plot_height(4)),
           fixed_plot(ns("emm"), 460)),
@@ -103,13 +106,14 @@ mod_explore_ui <- function(id) {
         reactable::reactableOutput(ns("tbl_diag")),
         shiny::uiOutput(ns("fit_warnings")),
         shiny::h6(class = "mt-3", "Design check"),
-        reactable::reactableOutput(ns("tbl_design")))))
+        reactable::reactableOutput(ns("tbl_design"))))))
 }
 
 mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactive(FALSE),
                                jump = shiny::reactive(NULL)) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
+    fit_gate_server(output, session, fit)
     res <- fit$analysis
     available <- shiny::reactive(names(res()$trajectories))
     ref <- shiny::reactive(levels(res()$data$treatment)[1])
@@ -206,7 +210,9 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     n_arms <- shiny::reactive(nlevels(droplevels(sub_data()$treatment)))
     shiny::observe(set_plot_height(session, "fit_cont", fit_plot_height(n_arms())))
     shiny::observe(set_plot_height(session, "fit_did", fit_plot_height(n_arms())))
-    shiny::observe(set_plot_height(session, "forest", forest_plot_height(eff())))
+    shiny::observe(set_plot_height(session, "forest", forest_plot_height(
+      eff(), ref(), rule(), rweek(), sc(),
+      session$clientData[[paste0("output_", session$ns("forest"), "_width")]])))
     output$fit_cont <- shiny::renderPlot(b_cont(dark()), res = 100, alt = alt("fit_cont")) |>
       shiny::bindCache(tkey(), "cont", log_y(), sizePolicy = exact_plot_size)
     output$fit_did <- shiny::renderPlot(b_did(dark()), res = 100, alt = alt("fit_did")) |>
@@ -250,15 +256,10 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
                     label = if (gauss()) emm_ylab() else NULL))
     output$tbl_effects <- reactable::renderReactable(effects_reactable(effects_df(), dark(), sc()))
     output$re_struct <- shiny::renderUI(shiny::div(class = "small mb-2",
-      shiny::tags$b("Model: "), analysis_re_label(res()), "."))
+      shiny::tags$b("Model: "), paste0(analysis_re_label(res()), ".")))
     output$tbl_diag <- reactable::renderReactable(diag_reactable(diag_table_df(diag()), dark()))
-    output$fit_warnings <- shiny::renderUI({
-      w <- res()$warnings[[cur_traj()]]
-      if (!length(w)) return(shiny::div(class = "small text-muted mt-2",
-        "No warnings were raised while fitting this trajectory."))
-      shiny::div(class = "small mt-2", shiny::tags$b("Warnings raised while fitting:"),
-                 shiny::tags$ul(lapply(w, shiny::tags$li)))
-    })
+    output$fit_warnings <- shiny::renderUI(
+      fit_warnings_ui(res()$warnings[[cur_traj()]], diag()))
     output$tbl_design <- reactable::renderReactable({
       dc <- if (is.null(data)) NULL else tryCatch(data$design(), error = function(e) NULL)
       if (is.null(dc) || !nrow(dc))

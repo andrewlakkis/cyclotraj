@@ -265,25 +265,62 @@ diag_table_df <- function(dg) {
              Observations = dg$n_obs, Converged = dg$converged, Singular = dg$singular,
              sd_clone = dg$sd_clone, sd_patient = dg$sd_patient,
              Messages = dg$message, stringsAsFactors = FALSE)
-  # Gaussian fits also report the residual SD and the random-effects formula.
+  # Gaussian fits also report the residual SD and the random-effects formula
+  # (placed before the messages).
   if (!is.null(dg$sd_residual)) {
     out$sd_residual <- dg$sd_residual
     out$re_formula <- dg$re_formula
+    out <- out[c(setdiff(names(out), "Messages"), "Messages")]
   }
+  # sd_clone / sd_patient hold the unit / subject SD (NA = term not in the
+  # model, see relabel_re_sds); a role absent from every fit gets no column.
+  for (col in c("sd_clone", "sd_patient"))
+    if (all(is.na(out[[col]]))) out[[col]] <- NULL
   out
 }
 
 diag_reactable <- function(df, dark = FALSE) {
   yn <- function(v) if (isTRUE(v)) "yes" else if (isFALSE(v)) "no" else "NA"
   gauss <- "sd_residual" %in% names(df)
+  # Gaussian fits have three more columns: narrower minimum widths and short
+  # headers keep the table within its card (about 900 px) without breaking
+  # words; long cells wrap at spaces.
+  sd_coldef <- function(header) reactable::colDef(name = header, align = "right",
+    minWidth = if (gauss) 85 else 100,
+    cell = function(v) if (is.na(v)) "not in model" else formatC(v, format = "f", digits = 4))
   app_reactable(df, dark = dark, columns = list(
-    Converged = reactable::colDef(cell = yn),
-    Singular = reactable::colDef(cell = yn),
-    sd_clone = num_coldef(if (gauss) "SD unit intercept (model scale)" else "SD unit (log odds)", 4),
-    sd_patient = num_coldef(if (gauss) "SD subject intercept (model scale)" else "SD subject (log odds)", 4),
-    sd_residual = num_coldef("Residual SD", 4),
-    re_formula = reactable::colDef(name = "Random effects", minWidth = 260),
-    Messages = reactable::colDef(minWidth = 220)))
+    Model = reactable::colDef(minWidth = if (gauss) 125 else 150),
+    Observations = reactable::colDef(name = if (gauss) "Obs." else "Observations",
+                                     align = "right", minWidth = if (gauss) 55 else 100),
+    Converged = reactable::colDef(cell = yn, minWidth = if (gauss) 98 else 100),
+    Singular = reactable::colDef(cell = yn, minWidth = if (gauss) 82 else 100),
+    sd_clone = sd_coldef(if (gauss) "SD unit intercept (model scale)" else "SD unit (log odds)"),
+    sd_patient = sd_coldef(if (gauss) "SD subject intercept (model scale)" else "SD subject (log odds)"),
+    sd_residual = reactable::colDef(name = "Residual SD", align = "right", minWidth = 80,
+      cell = function(v) if (is.na(v)) "NA" else formatC(v, format = "f", digits = 4)),
+    re_formula = reactable::colDef(name = "Random effects", minWidth = 160),
+    Messages = reactable::colDef(minWidth = if (gauss) 100 else 220)),
+    defaultColDef = reactable::colDef(headerStyle = list(overflowWrap = "normal",
+                                                         wordBreak = "normal")))
+}
+
+# Warnings under the diagnostics table. lme4 reports a singular fit as a
+# message, not a warning, so it is named here from the Singular column.
+singular_note <- function(dg) {
+  s <- dg$singular %in% TRUE
+  if (!any(s)) return(NULL)
+  mods <- unique(ifelse(dg$model[s] == "did", "difference-in-differences", "continuous-time"))
+  sprintf("Singular fit (boundary) in the %s model%s: a variance was estimated at 0.",
+          paste(mods, collapse = " and "), if (length(mods) > 1) "s" else "")
+}
+fit_warnings_ui <- function(w, dg = NULL) {
+  sing <- singular_note(dg)
+  if (!length(w)) return(shiny::div(class = "small text-muted mt-2",
+    if (is.null(sing)) "No warnings were raised while fitting this trajectory."
+    else paste(sing, "No other warnings.")))
+  shiny::div(class = "small mt-2", if (!is.null(sing)) shiny::div(sing),
+             shiny::tags$b("Warnings raised while fitting:"),
+             shiny::tags$ul(lapply(w, shiny::tags$li)))
 }
 
 design_reactable <- function(dc, dark = FALSE) {

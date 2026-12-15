@@ -13,7 +13,7 @@ mod_export_ui <- function(id) {
   dl <- function(nm, label, icon) shiny::downloadButton(ns(nm), label, class = "btn-sm",
                                                         icon = shiny::icon(icon))
   bslib::nav_panel("Export", icon = fontawesome::fa("file-export"), value = "export",
-    bslib::layout_columns(col_widths = c(5, 7),
+    fit_gated(ns, bslib::layout_columns(col_widths = c(5, 7),
       bslib::card(
         bslib::card_header(fontawesome::fa("box-archive", a11y = "deco"), " Bundles"),
         bslib::card_body(
@@ -34,12 +34,14 @@ mod_export_ui <- function(id) {
           shiny::uiOutput(ns("methods")),
           bslib::accordion(open = FALSE,
             bslib::accordion_panel("reproduce.R preview",
-              shiny::verbatimTextOutput(ns("repro"))))))))
+              shiny::verbatimTextOutput(ns("repro")))))))))
 }
 
 mod_export_server <- function(id, fit, rule, settings) {
   shiny::moduleServer(id, function(input, output, session) {
     ns <- session$ns
+    # The Export tab explains stale downloads itself, so no separate stale line.
+    fit_gate_server(output, session, fit, stale_line = FALSE)
     res <- fit$analysis
     # Settings describe what was fitted only when the fit is current.
     stem <- function(what, ext) paste0(export_stem(settings(), what), "_", rule(), ".", ext)

@@ -6,6 +6,7 @@
 mod_figure3_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::nav_panel("Summary figure", icon = fontawesome::fa("chart-column"), value = "figure3",
+    fit_gated(ns,
     shiny::uiOutput(ns("failed")),
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("chart-column", a11y = "deco"),
@@ -26,11 +27,12 @@ mod_figure3_ui <- function(id) {
                             height = sprintf("%dpx", fig3_height_px(1300, 6, 3)), fill = FALSE)),
         shiny::div(class = "d-flex gap-2",
           shiny::downloadButton(ns("dl_png"), "PNG (300 dpi)", class = "btn-sm"),
-          shiny::downloadButton(ns("dl_pdf"), "PDF", class = "btn-sm")))))
+          shiny::downloadButton(ns("dl_pdf"), "PDF", class = "btn-sm"))))))
 }
 
 mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
   shiny::moduleServer(id, function(input, output, session) {
+    fit_gate_server(output, session, fit)
     res <- fit$analysis
     ref <- shiny::reactive(levels(res()$data$treatment)[1])
     non_ref <- shiny::reactive(setdiff(arm_display_order(levels(res()$data$treatment), ref()), ref()))

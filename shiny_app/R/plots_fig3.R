@@ -122,15 +122,24 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
 }
 
 plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_size = 10,
-                         dark = FALSE) {
+                         dark = FALSE, width_px = current_plot_width()) {
   if (is.null(res) || !length(res$trajectories)) return(empty_plot("No fitted trajectories to show.", dark))
   fd <- fig3_data(res, rule, arms)
   ref <- fd$ref; rw <- fd$ref_week
   trajs <- fd$headers$trajectory
-  hdr_lab <- stats::setNames(fd$headers$header, trajs)
+  n_tr <- length(trajs)
+  # Text is fitted to the column width: the on-screen width when drawn in the
+  # app, else the export width (fig3_size(), 100 px per inch).
+  W <- width_px %|0|% (fig3_size(n_tr, length(fd$non_ref))[["width"]] * PLOT_RES)
+  col_px <- (W - 100) / max(1, n_tr) - 14
+  hdr_lab <- stats::setNames(wrap_px(fd$headers$header, col_px, base_size * 0.8, TRUE,
+                                     commas = TRUE), trajs)
   ftraj <- function(x) factor(x, levels = trajs)
   pal <- arm_palette(fd$arms, dark)
   arm_labs <- arm_label(names(pal), ref)
+  # Legend on as many rows as the arm names need.
+  leg_px <- sum(text_px(arm_labs, base_size * 0.8)) + 45 * length(arm_labs)
+  leg_rows <- min(length(arm_labs), ceiling(leg_px / max(1, W - 40)))
   weeks <- sort(unique(fd$obs$week))
   subject <- identical(analysis_structure(res), "subject")
   unit_word <- if (subject) "series" else "clone"
@@ -161,6 +170,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                   }) +
     theme_cyclo(base_size, dark) +
     ggplot2::theme(legend.position = "top", strip.text = ggplot2::element_text(face = "bold"))
+  if (leg_rows > 1) pA <- pA + ggplot2::guides(colour = ggplot2::guide_legend(nrow = leg_rows))
   if (log_y) pA <- pA + ggplot2::scale_y_log10(labels = function(x) format(x, drop0trailing = TRUE,
                                                                              scientific = FALSE))
 
@@ -177,11 +187,34 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   arm_pal <- pal[fd$non_ref]
   sig_shape <- c(sig = 16, ns = 21)
 
-  # Shared y range for every arm row (log2), padded for the cell text.
+  # Cell text is fitted to the column: the top label wraps (after its comma),
+  # and the unit count shortens to "n=k", or moves below the tag, when the
+  # tag and the count would otherwise overlap at the bottom.
+  txt <- base_size * 0.30
+  txt_pt <- txt * ggplot2::.pt
+  lb$label <- wrap_px(lb$label, col_px - 6, txt_pt, TRUE, commas = TRUE)
+  unit_noun <- function(n) if (subject) "series" else ifelse(n == 1, "clone", "clones")
+  tag_w <- ifelse(is.na(lb$tag), 0, text_px(ifelse(is.na(lb$tag), "", lb$tag), txt_pt))
+  clash <- function(lab) any(tag_w + 10 + text_px(lab, txt_pt) > col_px - 6)
+  compact <- clash(sprintf("%d %s", lb$n_units, unit_noun(lb$n_units)))
+  unit_lab <- function(n) if (compact) sprintf("n=%d", n) else sprintf("%d %s", n, unit_noun(n))
+  stack <- compact && clash(sprintf("n=%d", lb$n_units))
+
+  # Shared y range for every arm row (log2), padded for the cell text: the top
+  # pad grows with the number of label lines (panel height as on screen,
+  # fig3_height_px()).
   yr <- log2(range(c(cv$lo, cv$hi, dd$lo, dd$hi, 1), na.rm = TRUE, finite = TRUE))
   yr <- pmin(pmax(yr, -6), 6)
   span <- max(diff(yr), 1)
-  ylim <- 2^c(yr[1] - 0.30 * span, yr[2] + 0.30 * span)
+  panel_px <- 1.1 * min(330, W / max(1, n_tr))
+  line_px <- txt_pt * PLOT_RES / 72
+  pad_for <- function(lines) {
+    f <- min(0.5, (lines * line_px + 6) / panel_px)
+    max(0.30, 1.30 * f / (1 - f))
+  }
+  top_pad <- pad_for(n_lines(lb$label[lb$show]))
+  bot_pad <- if (stack) pad_for(2) else 0.30
+  ylim <- 2^c(yr[1] - bot_pad * span, yr[2] + top_pad * span)
   step <- if (span > 6) 2 else 1
   ybreaks <- 2^seq(floor(yr[1]), ceiling(yr[2]), by = step)
   if (span < 2.5) {   # narrow range: add intermediate ratios so the axis has ticks
@@ -190,10 +223,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   }
   xr <- range(weeks); xpad <- 0.06 * max(diff(xr), 1)
   x_left <- xr[1] - xpad; x_right <- xr[2] + xpad
-  txt <- base_size * 0.30
   ytitle <- sprintf("Ratio of odds ratios\n(week t vs week %s, log scale)", format(rw))
-  unit_lab <- function(n) sprintf("%d %s", n, if (subject) "series" else
-                                    ifelse(n == 1, "clone", "clones"))
 
   row_plot <- function(a, last) {
     col <- arm_pal[[a]]
@@ -221,7 +251,8 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
                          size = txt, lineheight = 0.95) +
       ggplot2::geom_text(data = l1[!is.na(l1$tag), , drop = FALSE],
                          ggplot2::aes(x = x_left, y = ylim[1], label = .data$tag),
-                         colour = col, hjust = 0, vjust = -0.4, size = txt) +
+                         colour = col, hjust = 0, vjust = if (stack) -1.5 else -0.4,
+                         size = txt) +
       ggplot2::geom_text(data = l1, ggplot2::aes(x = x_right, y = ylim[1],
                                                  label = unit_lab(.data$n_units)),
                          colour = muted_col(dark), hjust = 1, vjust = -0.4, size = txt) +
@@ -238,6 +269,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
       ggplot2::labs(title = rowlab[[a]], x = if (last) "Week" else NULL, y = ytitle) +
       theme_cyclo(base_size, dark) +
       ggplot2::theme(strip.text.x = ggplot2::element_blank(),
+                     plot.title.position = "panel",
                      plot.title = ggplot2::element_text(colour = col, face = "bold",
                                                         size = base_size * 1.05,
                                                         margin = ggplot2::margin(b = 2)),
@@ -246,19 +278,19 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   rowsB <- lapply(seq_along(fd$non_ref), function(i)
     row_plot(fd$non_ref[i], i == length(fd$non_ref)))
 
-  n_tr <- length(trajs)
   re <- analysis_re_label(res)
-  # patchwork annotations do not wrap: wrap to the suggested device width.
-  wrap_n <- floor(fig3_size(n_tr, length(fd$non_ref))[["width"]] * 12 * 10 / base_size)
-  wrap <- function(x) paste(vapply(strsplit(x, "\n", fixed = TRUE)[[1]], function(l)
-    paste(strwrap(l, wrap_n), collapse = "\n"), character(1)), collapse = "\n")
+  # patchwork annotations do not wrap: wrap them to the drawn (or export)
+  # width. Their text sizes come from the default theme (title 13.2 pt bold,
+  # subtitle 11 pt, caption 8.8 pt), whatever base_size is.
+  wrap <- function(x, pt = 11) wrap_px(x, W - 30, pt)
   any_zero <- any(fd$obs$perc == 0)
   patchwork::wrap_plots(c(list(pA), rowsB), ncol = 1,
                         heights = c(1.6, rep(1, length(rowsB)))) +
     patchwork::plot_layout(axis_titles = "collect") +
     patchwork::plot_annotation(
-      title = sprintf("Treatment effects across %d trajector%s, reference %s, week %s",
-                      n_tr, if (n_tr == 1) "y" else "ies", arm_label(ref), format(rw)),
+      title = wrap_px(sprintf("Treatment effects across %d trajector%s, reference %s, week\u00a0%s",
+                              n_tr, if (n_tr == 1) "y" else "ies", arm_label(ref), format(rw)),
+                      W - 30, 13.2, TRUE),
       subtitle = wrap(paste0(
         "A: observed ", unit_word, " frequencies (grey) with DiD marginal means per arm and week, 95% CI. ",
         "B: each arm versus ", arm_label(ref), ": continuous-time line with delta-method 95% band, ",
@@ -272,7 +304,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
         "model(s) detecting a difference (both / slope only / DiD only); bottom right: units in that arm.",
         if (log_y && any_zero) sprintf("\nZero counts are drawn at a floor of %s%% on the log scale.",
                            format(signif(fd$floor_y, 2))) else "",
-        " Model: ", re, ".")),
+        " Model: ", re, "."), 8.8),
       theme = ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0, colour = muted_col(dark)),
                              plot.title = ggplot2::element_text(face = "bold", colour = ink_col(dark)),
                              plot.subtitle = ggplot2::element_text(colour = muted_col(dark)),

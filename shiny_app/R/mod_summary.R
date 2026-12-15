@@ -8,6 +8,7 @@
 mod_summary_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::nav_panel("Summary table", icon = fontawesome::fa("table-list"), value = "summary",
+    fit_gated(ns,
     shiny::uiOutput(ns("failed")),
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("border-all", a11y = "deco"),
@@ -16,7 +17,6 @@ mod_summary_ui <- function(id) {
         controls_row(
           shiny::radioButtons(ns("hm_model"), "Model", inline = TRUE,
             c("Continuous-time" = "continuous", "Difference-in-differences" = "did"))),
-        shiny::uiOutput(ns("stale_note")),
         shiny::div(class = "small text-muted mb-1",
                    title = "Printed P values are unadjusted.",
                    "Click a tile to open it in Explore."),
@@ -34,7 +34,7 @@ mod_summary_ui <- function(id) {
           shiny::downloadButton(ns("dl_tex"), "LaTeX tabular", class = "btn-sm")),
         bslib::accordion(open = FALSE, class = "mt-2",
           bslib::accordion_panel("LaTeX preview",
-            shiny::verbatimTextOutput(ns("tex")))))))
+            shiny::verbatimTextOutput(ns("tex"))))))))
 }
 
 # Column definition shown as a header tooltip (title attribute).
@@ -78,11 +78,9 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
   shiny::moduleServer(id, function(input, output, session) {
     res <- fit$analysis
     st <- shiny::reactive(summary_table(res(), rule()))
+    # Empty state and the "Settings changed" line (mod_fit.R).
+    fit_gate_server(output, session, fit)
     output$failed <- shiny::renderUI(failed_notice(res()))
-    output$stale_note <- shiny::renderUI(if (isTRUE(fit$stale()))
-      shiny::div(class = "small text-warning mb-1", role = "status",
-        fontawesome::fa("triangle-exclamation", a11y = "deco"),
-        " Settings changed: these results are from the last fit. Press Fit models to update."))
     output$table <- reactable::renderReactable(summary_reactable(st(), dark()))
     output$caption <- shiny::renderUI({
       r <- res(); ref <- levels(r$data$treatment)[1]

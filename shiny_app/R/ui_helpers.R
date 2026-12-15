@@ -181,11 +181,25 @@ facet_rows <- function(n) {
 # Fitted-curve panels (one facet per arm, half-width plot).
 fit_plot_height <- function(n_arms) max(420, 120 + 230 * facet_rows(n_arms))
 
-# Forest of effects: the taller facet is the difference-in-differences one
-# (one row per arm and week).
-forest_plot_height <- function(eff) {
-  n <- if (is.null(eff) || !nrow(eff)) 3 else max(table(eff$model))
-  max(360, 150 + 30 * n)
+# Forest of effects, from the labels as drawn at `width_px` (forest_layout()):
+# each panel's rows are spaced for its tallest label (30 px for one line, about
+# 12 px more per extra line), plus the strip, subtitle and x-title lines.
+forest_plot_height <- function(eff, ref = NULL, rule = "holm", ref_week = 0,
+                               scale = "odds_ratio", width_px = NULL) {
+  lay <- if (is.null(eff) || !nrow(eff)) NULL else
+    tryCatch(forest_layout(eff, ref %|0|% "", rule, ref_week, scale, width_px),
+             error = function(e) NULL)
+  if (is.null(lay)) {
+    n <- if (is.null(eff) || !nrow(eff)) 3 else max(table(eff$model))
+    return(max(360, 150 + 30 * n))
+  }
+  e <- lay$e
+  panel_px <- max(vapply(split(e$row, e$panel, drop = TRUE), function(r) {
+    r <- unique(r)
+    max(30, 12 + 12 * n_lines(r)) * (length(r) + 0.2)
+  }, numeric(1)))
+  max(360, round(105 + panel_px + 16 * n_lines(lay$subtitle) + 17 * n_lines(lay$x_lab) +
+                   14 * n_lines(levels(e$panel))))
 }
 
 # One row per trajectory (heatmap, across-trajectories forest).

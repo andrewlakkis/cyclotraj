@@ -75,14 +75,15 @@ mod_overview_server <- function(id, data, fit) {
         return(shiny::actionButton(ns("go_explore"), label, icon = shiny::icon("arrow-right"),
           class = if (stale) "btn-outline-primary btn-lg" else "btn-primary btn-lg"))
       }
-      if (src %in% AUTO_FIT_SOURCES)
-        return(shiny::div(class = "d-inline-flex align-items-center text-muted", role = "status",
-          shiny::span(class = "spinner-border spinner-border-sm me-2", `aria-hidden` = "true"),
-          "Fitting the example..."))
-      shiny::tagList(
-        fit_main_button(class = "btn-lg"),
-        if (identical(src, "upload"))
-          shiny::div(class = "small text-muted mt-2", "Check columns in the Data tab."))
+      # Every dataset fits automatically once it is ready (mod_fit.R).
+      st <- fit$state()
+      if (identical(st, "invalid"))
+        return(shiny::div(class = "text-muted", role = "status",
+          "Complete the column mapping in the sidebar to begin (see the Data tab)."))
+      if (identical(st, "failed")) return(fit_main_button(class = "btn-lg"))
+      shiny::div(class = "d-inline-flex align-items-center text-muted", role = "status",
+        shiny::span(class = "spinner-border spinner-border-sm me-2", `aria-hidden` = "true"),
+        "Fitting models...")
     })
 
     list(go = shiny::reactive(input$go_explore))

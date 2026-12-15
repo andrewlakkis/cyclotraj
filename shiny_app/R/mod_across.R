@@ -6,7 +6,7 @@
 mod_across_ui <- function(id) {
   ns <- shiny::NS(id)
   bslib::nav_panel("Across trajectories", icon = fontawesome::fa("layer-group"), value = "across",
-    bslib::card(full_screen = TRUE,
+    fit_gated(ns, bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("layer-group", a11y = "deco"),
                          " How does one treatment act across trajectories?"),
       bslib::card_body(
@@ -14,11 +14,12 @@ mod_across_ui <- function(id) {
         shiny::uiOutput(ns("caption")),
         bslib::layout_columns(col_widths = 12,
           shiny::div(fixed_plot(ns("forest"), across_plot_height(6)),
-                     shiny::downloadButton(ns("dl_forest"), "PNG", class = "btn-sm"))))))
+                     shiny::downloadButton(ns("dl_forest"), "PNG", class = "btn-sm")))))))
 }
 
 mod_across_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
   shiny::moduleServer(id, function(input, output, session) {
+    fit_gate_server(output, session, fit)
     ref <- shiny::reactive(levels(fit$analysis()$data$treatment)[1])
     arms <- shiny::reactive({
       lev <- levels(fit$analysis()$data$treatment)

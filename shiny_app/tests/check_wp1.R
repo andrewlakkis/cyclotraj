@@ -137,29 +137,44 @@ shiny::testServer(app, {
   ok(inherits(e, "shiny.silent.error"), "nonexistent trajectory is a silent req")
   ok(fit_count() <= 1, "no extra fits after interaction")
 
-  ## sensitivity switch: one live fit, with per-trajectory progress
+  ## sensitivity switch: marks the fit stale; Fit models refits once live
   n0 <- fit_count()
   session$setInputs(`data-drop_patient` = TRUE)
+  ok(isTRUE(fit$stale()) && fit_count() == n0 && !isTRUE(analysis()$drop_patient),
+     "setting change marks the fit stale without refitting")
+  session$setInputs(`data-fit` = 1)
   a2 <- analysis()
   ok(fit_count() == n0 + 1 && isTRUE(a2$drop_patient) && length(a2$trajectories) == 6,
-     "drop_patient refits once live")
-  session$setInputs(`data-drop_patient` = FALSE)
+     "drop_patient refits once live after Fit models")
+  session$setInputs(`data-drop_patient` = FALSE, `data-fit` = 2)
   invisible(analysis())
-  ok(fit_count() == n0 + 1, "switching back uses the cache / precomputed fit")
+  ok(fit_count() == n0 + 1 && !isTRUE(fit$stale()), "switching back uses the cache / precomputed fit")
 
-  ## upload without a trajectory column, renamed columns: no auto-fit
+  ## a new dataset resets the settings (sig_rule, sensitivity switch) and
+  ## Upload with no file shows the same empty state on every result tab
+  session$setInputs(sig_rule = "raw", `data-drop_patient` = TRUE)
+  session$setInputs(`data-source` = "upload")
+  ok(identical(fit$state(), "no_file"), "Upload with no file: state no_file")
+  for (o in c("explore-nofit", "across-nofit", "summary-nofit", "figure3-nofit", "export-nofit",
+              "datatab-nofit"))
+    ok(grepl("Upload a CSV in the sidebar", output[[o]]$html), paste(o, "shows the upload card"))
+  session$setInputs(sig_rule = "holm")   # what the browser echoes after the reset
+  session$setInputs(`data-source` = "example")
+  invisible(analysis())
+  ok(!isTRUE(data$drop_patient()) && identical(fit$state(), "fitted") && !isTRUE(fit$stale()) &&
+     fit_count() == n0 + 1, "back to the example: settings reset, auto-fitted from cache")
+
+  ## upload without a trajectory column, renamed columns: fits automatically
   up <- raw[raw$k == "Traj 1", c("clone_id", "patient_alias", "treatment", "timepoint", "n", "n_tcells_tp")]
   names(up) <- c("Clone", "Subject", "Arm", "Week", "count", "total")
   tf <- tempfile(fileext = ".csv"); utils::write.csv(up, tf, row.names = FALSE)
-  session$setInputs(`data-source` = "upload", `data-file` = list(datapath = tf, name = "up.csv"))
   n1 <- fit_count()
+  session$setInputs(`data-source` = "upload", `data-file` = list(datapath = tf, name = "up.csv"))
   ok(nrow(data$prepared()) == nrow(up) && levels(data$prepared()$treatment)[1] == REF,
      "upload: guessed mapping prepares data with default reference")
-  r_up <- tryCatch(analysis(), error = function(e) e)
-  ok(inherits(r_up, "shiny.silent.error") && fit_count() == n1, "upload: no fit before Fit models")
-  session$setInputs(`data-fit` = 1)
   r_up <- analysis()
-  ok(identical(names(r_up$trajectories), "all") && fit_count() == n1 + 1, "upload: Fit models fits once")
+  ok(identical(names(r_up$trajectories), "all") && fit_count() == n1 + 1,
+     "upload: a complete mapping fits automatically, once")
   ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["summary-heatmap"]]; TRUE },
                      error = function(e) FALSE)), "upload outputs render")
   ## duplicate mapping is a blocking, plain-language error
@@ -170,4 +185,27 @@ shiny::testServer(app, {
   session$setInputs(`data-c_total` = "total", `data-c_clone` = "(none)")
   ok(isTRUE(data$no_clone()) && isTRUE(data$drop_patient()), "clone (none) drops the clone level")
 })
+
+## ---- reset toast: only when a setting was actually changed -----------------------
+## The renderUI controls (reference arm and week, trajectory filters) send their
+## first, default, values after start-up; that alone must not count as a change.
+toasts <- character(0)
+suppressMessages(trace("showNotification", where = asNamespace("shiny"), print = FALSE,
+  tracer = quote(assign("toasts", c(get("toasts", envir = globalenv()), paste(ui)),
+                        envir = globalenv()))))
+shiny::testServer(app, {
+  session$flushReact()
+  invisible(analysis())
+  # the first values the browser sends for the renderUI controls
+  session$setInputs(`data-ref` = "arm_A", `data-ref_week` = "0",
+                    `data-traj_exclude` = NULL, `data-traj_keep` = NULL)
+  session$setInputs(`data-source` = "upload")
+  ok(!any(grepl("settings reset", toasts)),
+     "fresh session, example to Upload with nothing changed: no reset toast")
+  session$setInputs(`data-source` = "example")
+  session$setInputs(sig_rule = "raw")
+  session$setInputs(`data-source` = "subject_demo")
+  ok(sum(grepl("settings reset", toasts)) == 1, "a changed setting: one reset toast")
+})
+suppressMessages(untrace("showNotification", where = asNamespace("shiny")))
 cat("ALL WP1 CHECKS PASSED\n")

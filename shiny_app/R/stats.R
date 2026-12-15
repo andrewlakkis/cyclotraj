@@ -167,10 +167,45 @@ fix_diagnostics <- function(diag) {
 
 all_diagnostics <- function(res) {
   if (is.null(res) || !length(res$trajectories)) return(NULL)
-  out <- do.call(rbind, lapply(names(res$trajectories), function(tv)
-    cbind(trajectory = tv, fix_diagnostics(res$trajectories[[tv]]$diagnostics))))
+  structure <- analysis_structure(res)
+  out <- do.call(rbind, lapply(names(res$trajectories), function(tv) {
+    tr <- res$trajectories[[tv]]
+    cbind(trajectory = tv, fix_diagnostics(relabel_re_sds(tr$diagnostics, tr, structure)))
+  }))
   rownames(out) <- NULL
   out
+}
+
+# Intercept SD of each random-effect role (unit, subject), read from the
+# VarCorr group names of a fitted model. NA = term not in the model. With one
+# series per subject the single grouping factor (clone_id) is the subject.
+re_role_sds <- function(model, structure = "nested") {
+  vc <- tryCatch(as.data.frame(lme4::VarCorr(model)), error = function(e) NULL)
+  if (is.null(vc)) return(c(unit = NA_real_, subject = NA_real_))
+  base <- sub("\\.[0-9]+$", "", vc$grp)
+  sd_of <- function(g) {
+    v <- vc$sdcor[base == g & vc$var1 %in% "(Intercept)" & is.na(vc$var2)]
+    if (!length(v)) v <- vc$sdcor[base == g & is.na(vc$var2)]
+    if (length(v)) v[1] else NA_real_
+  }
+  if (identical(structure, "subject"))
+    return(c(unit = NA_real_, subject = sd_of(setdiff(unique(base), "Residual")[1])))
+  c(unit = sd_of("clone_id"), subject = sd_of("patient_id"))
+}
+
+# Put the SDs in the columns of their role: sd_clone = unit, sd_patient =
+# subject. The package always files the clone_id SD under sd_clone, which for
+# one series per subject is the subject.
+relabel_re_sds <- function(dg, tr, structure = "nested") {
+  if (is.null(dg) || !nrow(dg) || !"model" %in% names(dg)) return(dg)
+  for (i in seq_len(nrow(dg))) {
+    m <- if (identical(dg$model[i], "did")) tr$did else tr$continuous
+    if (is.null(m)) next
+    s <- re_role_sds(m, structure)
+    dg$sd_clone[i] <- s[["unit"]]
+    dg$sd_patient[i] <- s[["subject"]]
+  }
+  dg
 }
 
 # emtrends pairwise slope contrasts reoriented as "arm minus reference".

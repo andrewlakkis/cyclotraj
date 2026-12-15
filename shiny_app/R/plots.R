@@ -17,12 +17,108 @@ line_col <- function(dark = FALSE) if (isTRUE(dark)) "#8C949C" else .grey
 obs_col <- function(dark = FALSE) if (isTRUE(dark)) "#5A6066" else "grey80"
 bg_col <- function(dark = FALSE) if (isTRUE(dark)) DARK_BG else "white"
 
+# ---- text that fits the rendered plot ------------------------------------------
+# On screen every plot is drawn at its output's CSS size with res = 100, so
+# 1 pt = 100/72 px. Long text (facet strips, titles, cell labels, legend keys)
+# is wrapped to the room it gets, so nothing is clipped in a narrow window.
+# Downloads are built outside an output, where the drawn size is unknown: each
+# builder then fits its text to its fixed export size (plot_width_or()).
+PLOT_RES <- 100
+
+current_plot_dim <- function(which = "width") {
+  info <- tryCatch(shiny::getCurrentOutputInfo(), error = function(e) NULL)
+  v <- tryCatch(if (is.function(info[[which]])) info[[which]]() else NULL,
+                error = function(e) NULL)
+  if (is.numeric(v) && length(v) == 1L && is.finite(v) && v > 50) v else NULL
+}
+current_plot_width <- function() current_plot_dim("width")
+current_plot_height <- function() current_plot_dim("height")
+# Width (height) to fit text to: the drawn size on screen, else the size the
+# plot is exported at (inches x 100: the download handlers and export bundle).
+plot_width_or <- function(export_px) current_plot_width() %|0|% export_px
+plot_height_or <- function(export_px) current_plot_height() %|0|% export_px
+
+# Width in px of each (single-line) string at `pt` points, measured with the
+# font ragg draws with (systemfonts), plus 6% for hinting; a 0.55 em (0.62 em
+# bold) per-character estimate if the font cannot be measured.
+text_px <- function(x, pt, bold = FALSE) {
+  x <- as.character(x)
+  if (!length(x)) return(numeric(0))
+  w <- tryCatch(suppressWarnings(systemfonts::string_width(
+    x, size = pt, res = PLOT_RES, weight = if (isTRUE(bold)) "bold" else "normal")),
+    error = function(e) NULL)
+  if (is.numeric(w) && length(w) == length(x) && all(is.finite(w))) return(as.numeric(w) * 1.06)
+  nchar(x) * pt * PLOT_RES / 72 * (if (isTRUE(bold)) 0.62 else 0.55)
+}
+
+# Wrap every line of every string to `px` pixels at `pt` points: break at
+# spaces, and split a single word (after a hyphen, underscore or slash only)
+# if it is wider than px on its own.
+# commas = TRUE (short labels) breaks after commas first, so
+# "Expanding, peak wk 6" wraps as "Expanding," / "peak wk 6". px = NULL (size
+# unknown, as for downloads) returns x unchanged.
+wrap_px <- function(x, px, pt, bold = FALSE, commas = FALSE) {
+  if (is.null(x) || !length(x) || is.null(px) || !length(px) || !is.finite(px)) return(x)
+  px <- max(px, 30)
+  wd <- function(s) text_px(s, pt, bold)
+  sp <- wd("a a") - wd("aa")
+  greedy <- function(tok) {
+    w <- wd(tok); out <- character(0); cur <- NULL; cw <- 0
+    for (i in seq_along(tok)) {
+      if (is.null(cur)) { cur <- tok[i]; cw <- w[i] }
+      else if (cw + sp + w[i] <= px) { cur <- paste(cur, tok[i]); cw <- cw + sp + w[i] }
+      else { out <- c(out, cur); cur <- tok[i]; cw <- w[i] }
+    }
+    c(out, cur)
+  }
+  # A word wider than px on its own: break after a hyphen, underscore or slash
+  # (packing the pieces greedily); with no such break it stays whole.
+  hard <- function(s) {
+    if (wd(s) <= px) return(s)
+    pieces <- strsplit(s, "(?<=[-_/])(?=[^-_/])", perl = TRUE)[[1]]
+    if (length(pieces) < 2) return(s)
+    out <- character(0); cur <- ""
+    for (p in pieces) {
+      if (nzchar(cur) && wd(paste0(cur, p)) > px) { out <- c(out, cur); cur <- p }
+      else cur <- paste0(cur, p)
+    }
+    c(out, cur)
+  }
+  # Never leave punctuation alone on a line: join it to the line above.
+  glue_punct <- function(lines) {
+    out <- character(0)
+    for (l in lines) {
+      if (length(out) && grepl("^[[:punct:]]+$", l)) out[length(out)] <- paste0(out[length(out)], l)
+      else out <- c(out, l)
+    }
+    out
+  }
+  one_line <- function(l) {
+    if (!nzchar(l) || wd(l) <= px) return(l)
+    parts <- if (commas) greedy(strsplit(l, "(?<=,) ", perl = TRUE)[[1]]) else l
+    glue_punct(unlist(lapply(parts, function(p) if (wd(p) <= px) p else
+      unlist(lapply(greedy(strsplit(p, " ", fixed = TRUE)[[1]]), hard)))))
+  }
+  out <- vapply(as.character(x), function(s) {
+    if (is.na(s) || !nzchar(s)) return(s)
+    paste(unlist(lapply(strsplit(s, "\n", fixed = TRUE)[[1]], one_line)), collapse = "\n")
+  }, character(1), USE.NAMES = FALSE)
+  names(out) <- names(x)
+  out
+}
+n_lines <- function(x) if (!length(x)) 0L else
+  max(1L, lengths(regmatches(x, gregexpr("\n", x, fixed = TRUE))) + 1L)
+
 # Plot and panel backgrounds match the page: white in light mode, bslib's dark
 # body background (#1D1F21) in dark mode, with light text and gridlines.
+# Titles and captions start at the plot's left edge, so their room is the
+# whole plot width whatever the axis labels.
 theme_cyclo <- function(base = 13, dark = FALSE) {
   dark <- isTRUE(dark)
   th <- ggplot2::theme_minimal(base_size = base) +
     ggplot2::theme(
+      plot.title.position = "plot",
+      plot.caption.position = "plot",
       panel.grid.minor = ggplot2::element_blank(),
       plot.title = ggplot2::element_text(face = "bold"),
       plot.subtitle = ggplot2::element_text(colour = muted_col(dark)),
@@ -105,9 +201,17 @@ heatmap_tile_at <- function(d, x, y) {
 }
 
 plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
-                                 rule = "holm", dark = FALSE) {
+                                 rule = "holm", dark = FALSE, width_px = plot_width_or(800)) {
   d <- heatmap_df(res, model, test, rule)
   if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
+  # Tile width: the plot less the trajectory labels and the colour legend. A
+  # tile too narrow for "glyph P = x *" gets it on two lines; arm names wrap.
+  tile_px <- if (is.null(width_px)) NULL else (width_px - 70 - 150) / max(1, nlevels(d$arm_lab))
+  if (!is.null(tile_px) && any(text_px(d$lab, 9.1) > tile_px - 8))
+    d$lab <- sprintf("%s%s\nP %s", d$glyph, ifelse(d$sig, " *", ""),
+                     ifelse(fmt_p(d$p) == "< 0.001", "< 0.001", paste("=", fmt_p(d$p))))
+  levels(d$arm_lab) <- wrap_px(levels(d$arm_lab), tile_px, 9.6)
+  tw <- if (is.null(width_px)) NULL else width_px - 16
   ref <- levels(res$data$treatment)[1]
   gauss <- is_gaussian(res)
   # Short subtitle naming the test; tiles print the unadjusted P only.
@@ -129,9 +233,9 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
     ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, NA),
                                  name = "stronger evidence\n(-log10 P)") +
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,
-                  title = model_txt, subtitle = test_txt,
-                  caption = sprintf("%s higher / %s lower than reference.  Outlined, *: %s.",
-                                    GLYPH_UP, GLYPH_DOWN, sig_txt)) +
+                  title = model_txt, subtitle = wrap_px(test_txt, tw, 12),
+                  caption = wrap_px(sprintf("%s higher / %s lower than reference.  Outlined, *: %s.",
+                                            GLYPH_UP, GLYPH_DOWN, sig_txt), tw, 9.6)) +
     theme_cyclo(12, dark) +
     ggplot2::theme(legend.position = "right",
                    plot.caption = ggplot2::element_text(hjust = 0, colour = muted_col(dark)),
@@ -146,7 +250,7 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
 # backward compatibility and ignored. Layer order: 1 observed series,
 # 2 band, 3 fitted line, 4 fitted points (DiD only).
 plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
-                     log_y = FALSE, dark = FALSE) {
+                     log_y = FALSE, dark = FALSE, width_px = plot_width_or(700)) {
   ref <- levels(sub_data$treatment)[1]
   gauss <- identical(attr(model_obj, "cyclotraj_family"), "gaussian")
   # Reference week other than 0: timepoint_num is shifted. predict_with_ci()
@@ -171,8 +275,14 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
   sd <- droplevels(as.data.frame(sub_data))
   ncl <- tapply(as.character(sd$clone_id), sd$treatment, function(x) length(unique(x)))
   levs <- arm_display_order(levels(sd$treatment), ref)
-  newlab <- stats::setNames(sprintf("%s (n=%d)", arm_label(levs, ref), as.integer(ncl[levs])),
-                            levs)
+  # Facet strips: "arm (n=k)" on one line when every strip fits its panel,
+  # otherwise the arm name wrapped to the panel with the count on its own line.
+  ncol_f <- ceiling(sqrt(length(levs)))
+  strip_px <- if (is.null(width_px)) NULL else (width_px - 85) / ncol_f - 10
+  arm_txt <- arm_label(levs, ref); n_txt <- sprintf("(n=%d)", as.integer(ncl[levs]))
+  one <- paste(arm_txt, n_txt)
+  newlab <- stats::setNames(if (is.null(strip_px) || all(text_px(one, 9.6, TRUE) <= strip_px)) one
+                            else paste0(wrap_px(arm_txt, strip_px, 9.6, TRUE), "\n", n_txt), levs)
   relab <- function(x) factor(newlab[as.character(x)], levels = unname(newlab[levs]))
   obs$treatment_label <- relab(obs$treatment)
   pred$treatment_label <- relab(pred$treatment)
@@ -206,16 +316,17 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
       linewidth = 1.1, linetype = lt)
   if (!is_cont) p <- p + ggplot2::geom_point(data = pred,
       ggplot2::aes(.data$timepoint_num, .data$fitted, colour = .data$treatment), size = 2.2)
-  p + ggplot2::facet_wrap(~ treatment_label) +
+  tw <- if (is.null(width_px)) NULL else width_px - 16
+  p + ggplot2::facet_wrap(~ treatment_label, ncol = ncol_f) +
     ggplot2::scale_colour_manual(values = pal, guide = "none") +
     ggplot2::scale_fill_manual(values = pal, guide = "none") +
     ggplot2::scale_x_continuous(breaks = fit_x_breaks(obs$timepoint_num, sub_data)) +
     scale_y_freq(log_y) +
-    ggplot2::labs(title = title,
-      subtitle = sprintf("Pointwise 95%% CI; reference %s, week %s",
-                         arm_label(ref), levels(sub_data$timepoint_cat)[1]),
-      caption = if (isTRUE(log_y)) sprintf("Log scale; zero values drawn at %s%%.",
-                                          format(signif(fl, 2))) else NULL,
+    ggplot2::labs(title = wrap_px(title, tw, 14.4, TRUE),
+      subtitle = wrap_px(sprintf("Pointwise 95%% CI; reference %s, week %s",
+                                 arm_label(ref), levels(sub_data$timepoint_cat)[1]), tw, 12),
+      caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; zero values drawn at %s%%.",
+                                                   format(signif(fl, 2))), tw, 9.6) else NULL,
       x = "Time (weeks)", y = ylab) +
     theme_cyclo(12, dark)
 }
@@ -232,7 +343,7 @@ forest_df <- function(eff, rule = "holm", ref_week = 0, scale = "odds_ratio") {
   e$panel <- ifelse(e$model == "slope", slope_panel, did_panel)
   e$panel <- factor(e$panel, levels = c(slope_panel, did_panel))
   e$row <- ifelse(e$model == "slope", arm_label(e$arm),
-                  sprintf("%s, wk %s", arm_label(e$arm), format(e$time)))
+                  sprintf("%s, wk %s", arm_label(e$arm), trimws(format(e$time))))
   e
 }
 
@@ -253,21 +364,50 @@ sig_scales <- function(levels, dark = FALSE) list(
   ggplot2::guides(shape = ggplot2::guide_legend(override.aes = list(
     colour = ink_col(dark), fill = bg_col(dark)))))
 
-plot_forest_vs_ref <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE,
-                               scale = "odds_ratio") {
+# Rows, wrapped labels and titles of the forest, shared by the plot and its
+# height (forest_plot_height()), so the height follows the label line count.
+# Row labels get at most 30% of the width each (both panels carry their own);
+# each facet strip gets what is left of its half. Too wide: the arm name
+# wraps, and DiD rows put the week on a line of its own under it.
+forest_layout <- function(eff, ref, rule = "holm", ref_week = 0, scale = "odds_ratio",
+                          width_px = NULL) {
   scale <- scale %|0|% "odds_ratio"
   e <- forest_df(eff, rule, ref_week, scale)
-  if (is.null(e)) return(empty_plot("No effects to show.", dark))
-  arms <- arm_display_order(e$arm, ref)
-  pal <- arm_palette(c(ref, arms), dark)   # full arm set: colours match the other plots
-  e$row <- factor(e$row, levels = rev(unique(e$row[order(match(e$arm, arms), e$model != "slope", e$time)])))
-  e$sig_lab <- sig_factor(e$sig, rule)
+  if (is.null(e)) return(NULL)
+  if (!is.null(width_px)) {
+    lim <- 0.3 * width_px
+    sl <- e$model == "slope"
+    e$row[sl] <- wrap_px(e$row[sl], lim, 9.6)
+    if (any(text_px(e$row[!sl], 9.6) > lim))
+      e$row[!sl] <- sprintf("%s\nwk %s", wrap_px(arm_label(e$arm[!sl]), lim, 9.6),
+                            format(e$time[!sl]))
+  }
+  ylab_px <- 10 + max(vapply(strsplit(e$row, "\n", fixed = TRUE),
+                             function(l) max(text_px(l, 9.6)), numeric(1)))
+  panel_px <- if (is.null(width_px)) NULL else (width_px - 2 * ylab_px - 20) / 2
+  levels(e$panel) <- wrap_px(levels(e$panel), panel_px, 9.6, TRUE, commas = TRUE)
   x_lab <- switch(scale,
     odds_ratio = "Odds ratio vs reference (log scale; 1 = no difference)",
     ratio = "Ratio vs reference (log scale; 1 = no difference)",
     difference = "Difference vs reference (0 = no difference)")
   stat_txt <- if (identical(scale, "odds_ratio")) "unadjusted Wald 95% CI" else
     "unadjusted Satterthwaite 95% CI"
+  list(e = e, scale = scale,
+       x_lab = wrap_px(x_lab, if (is.null(width_px)) NULL else width_px - ylab_px - 20, 12),
+       subtitle = wrap_px(sprintf("Each arm versus %s (reference week %s), %s; filled = %s",
+                                  arm_label(ref), format(ref_week), stat_txt, rule_label(rule)),
+                          if (is.null(width_px)) NULL else width_px - 16, 12))
+}
+
+plot_forest_vs_ref <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE,
+                               scale = "odds_ratio", width_px = plot_width_or(1000)) {
+  lay <- forest_layout(eff, ref, rule, ref_week, scale, width_px)
+  if (is.null(lay)) return(empty_plot("No effects to show.", dark))
+  e <- lay$e; scale <- lay$scale
+  arms <- arm_display_order(e$arm, ref)
+  pal <- arm_palette(c(ref, arms), dark)   # full arm set: colours match the other plots
+  e$row <- factor(e$row, levels = rev(unique(e$row[order(match(e$arm, arms), e$model != "slope", e$time)])))
+  e$sig_lab <- sig_factor(e$sig, rule)
   ggplot2::ggplot(e, ggplot2::aes(.data$or, .data$row, colour = .data$arm)) +
     ggplot2::geom_vline(xintercept = null_of(scale), linetype = "dashed", colour = line_col(dark)) +
     ggplot2::geom_linerange(ggplot2::aes(xmin = .data$lo, xmax = .data$hi,
@@ -280,15 +420,15 @@ plot_forest_vs_ref <- function(eff, ref, rule = "holm", ref_week = 0, dark = FAL
                                  guide = "none") +
     (if (is_ratio_scale(scale)) ggplot2::scale_x_log10() else NULL) +
     ggplot2::facet_wrap(~ panel, scales = "free", ncol = 2) +
-    ggplot2::labs(x = x_lab, y = NULL,
-                  subtitle = sprintf("Each arm versus %s (reference week %s), %s; filled = %s",
-                                     arm_label(ref), format(ref_week), stat_txt, rule_label(rule))) +
-    theme_cyclo(12, dark)
+    ggplot2::labs(x = lay$x_lab, y = NULL, subtitle = lay$subtitle) +
+    theme_cyclo(12, dark) +
+    ggplot2::theme(axis.text.y = ggplot2::element_text(lineheight = 0.85))
 }
 
 # ---- DiD ratio of odds ratios by week (one panel per arm) ---------------------
 plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE,
-                             scale = "odds_ratio") {
+                             scale = "odds_ratio", width_px = plot_width_or(1000),
+                             height_px = plot_height_or(380)) {
   scale <- scale %|0|% "odds_ratio"
   nul <- null_of(scale)
   if (is.null(eff) || !nrow(eff)) return(empty_plot("No effects to show.", dark))
@@ -297,8 +437,10 @@ plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE
   if (!nrow(e)) return(empty_plot("No difference-in-differences effects.", dark))
   arms <- arm_display_order(e$arm, ref)
   pal <- arm_palette(c(ref, arms), dark)   # full arm set: colours match the other plots
-  e$arm_lab <- factor(sprintf("%s vs %s", arm_label(e$arm), arm_label(ref)),
-                      levels = sprintf("%s vs %s", arm_label(arms), arm_label(ref)))
+  # One panel per arm in a single row: strips wrap to the panel width.
+  strip_px <- if (is.null(width_px)) NULL else (width_px - 80) / max(1, length(arms)) - 10
+  strip <- function(a) wrap_px(sprintf("%s vs %s", arm_label(a), arm_label(ref)), strip_px, 9.6, TRUE)
+  e$arm_lab <- factor(strip(e$arm), levels = strip(arms))
   anchor <- data.frame(arm_lab = levels(e$arm_lab), time = as.numeric(ref_week), or = nul)
   anchor$arm_lab <- factor(anchor$arm_lab, levels = levels(e$arm_lab))
   e$sig_lab <- sig_factor(e$sig, rule)
@@ -318,18 +460,21 @@ plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE
     (if (is_ratio_scale(scale)) ggplot2::scale_y_log10() else NULL) +
     ggplot2::facet_wrap(~ arm_lab, nrow = 1) +
     ggplot2::labs(x = "Week",
-                  y = switch(scale,
+                  y = wrap_px(switch(scale,
                     odds_ratio = sprintf("Ratio of ORs vs week %s (log scale)", format(ref_week)),
                     ratio = sprintf("%s vs week %s (log scale)", eff_label(scale, "did"), format(ref_week)),
                     difference = sprintf("%s vs week %s", eff_label(scale, "did"), format(ref_week))),
-                  subtitle = sprintf(paste0("Change from week %s in each arm relative to the change in %s.\n",
-                                            "Diamond: reference week (%s by definition)."),
-                                     format(ref_week), arm_label(ref), format(nul))) +
+                    if (is.null(height_px)) NULL else height_px - 150, 12),
+                  subtitle = wrap_px(sprintf(paste0("Change from week %s in each arm relative to the change in %s.\n",
+                                                    "Diamond: reference week (%s by definition)."),
+                                             format(ref_week), arm_label(ref), format(nul)),
+                                     if (is.null(width_px)) NULL else width_px - 16, 12)) +
     theme_cyclo(12, dark)
 }
 
 # ---- Marginal means over time (DiD model) ------------------------------------
-plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE) {
+plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE,
+                     width_px = plot_width_or(700)) {
   e <- as.data.frame(tr$emmeans)
   if (!nrow(e)) return(empty_plot("No marginal means.", dark))
   ref <- levels(tr$did@frame$treatment)[1]
@@ -337,7 +482,11 @@ plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE) {
   e$treatment <- factor(as.character(e$treatment),
                         levels = arm_display_order(levels(tr$did@frame$treatment), ref))
   pal <- arm_palette(levels(e$treatment), dark)
-  labs <- arm_label(names(pal), ref)
+  # Legend in two rows: each key gets its share of the width (less the glyph).
+  leg_cols <- ceiling(length(pal) / 2)
+  labs <- wrap_px(arm_label(names(pal), ref),
+                  if (is.null(width_px)) NULL else (width_px - 20) / leg_cols - 45, 9.6)
+  tw <- if (is.null(width_px)) NULL else width_px - 16
   shapes <- stats::setNames(c(16, 17, 15, 18, 3, 4, 8)[seq_along(pal)], names(pal))
   if (is.null(e$prob)) {
     # Gaussian fits: outcome-scale means (geometric means when logged), no floor
@@ -362,9 +511,9 @@ plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE) {
     scale_y_freq(log_y) +
     ggplot2::labs(x = "Week", y = ylab,
                   title = "Marginal means",
-                  subtitle = "Estimated marginal means (DiD model), pointwise 95% CI",
-                  caption = if (isTRUE(log_y)) sprintf("Log scale; values below %s%% drawn at the floor.",
-                                                      format(signif(fl, 2))) else NULL) +
+                  subtitle = wrap_px("Estimated marginal means (DiD model), pointwise 95% CI", tw, 12),
+                  caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; values below %s%% drawn at the floor.",
+                                                              format(signif(fl, 2))), tw, 9.6) else NULL) +
     theme_cyclo(12, dark) +
     ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2))
 }
@@ -383,7 +532,8 @@ arm_across_df <- function(res, arm, rule = "holm") {
   e
 }
 
-plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE) {
+plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE,
+                            width_px = plot_width_or(800)) {
   d <- arm_across_df(res, arm, rule)
   ref <- levels(res$data$treatment)[1]
   if (is.null(d)) return(empty_plot(sprintf("No slope effects available for %s.",
@@ -393,10 +543,12 @@ plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE) {
   ratio <- is_ratio_scale(scale)
   d$sig_lab <- sig_factor(d$sig, rule)
   d$tag_txt <- ifelse(is.na(d$tag), "", d$tag)
-  xmax <- max(d$hi, na.rm = TRUE)
-  # Tag text just right of the widest interval (multiplicative on a log axis).
-  xr <- range(c(d$lo, d$hi), na.rm = TRUE)
-  d$tag_x <- if (ratio) xmax * 1.03 else xmax + 0.03 * diff(xr)
+  # Tag text just right of the widest interval, 3% of the axis range beyond it
+  # on the axis's own (log or linear) scale, inside the 30% right expansion.
+  tf <- if (ratio) log10 else identity
+  itf <- if (ratio) function(v) 10^v else identity
+  xr <- range(tf(c(d$lo, d$hi)), na.rm = TRUE)
+  d$tag_x <- itf(xr[2] + 0.03 * max(diff(xr), 1e-6))
   x_lab <- switch(scale,
     odds_ratio = "Slope odds ratio per week vs reference (log scale)",
     ratio = sprintf("%s vs reference (log scale)", eff_label(scale, "slope")),
@@ -415,9 +567,10 @@ plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE) {
      else ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.3)))) +
     ggplot2::labs(
       x = x_lab, y = NULL,
-      subtitle = sprintf(paste0("%s versus %s: right of %s = steeper rise, left = steeper decline.\n",
-                                "Text: model(s) with %s."),
-                         arm_label(arm), arm_label(ref), format(null_of(scale)), rule_label(rule))) +
+      subtitle = wrap_px(sprintf(paste0("%s versus %s: right of %s = steeper rise, left = steeper decline.\n",
+                                        "Text: model(s) with %s."),
+                                 arm_label(arm), arm_label(ref), format(null_of(scale)), rule_label(rule)),
+                         if (is.null(width_px)) NULL else width_px - 16, 12)) +
     theme_cyclo(12, dark)
 }
 

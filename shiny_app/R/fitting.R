@@ -98,7 +98,8 @@ design_check <- function(prepared, structure = "nested") {
   do.call(rbind, rows)
 }
 
-# Fit every trajectory without ever throwing. Returns a cyclotraj_analysis
+# Fit every trajectory without ever throwing (each trajectory through the
+# cache of fit_cache.R). Returns a cyclotraj_analysis
 # (so cyclotraj::results_table still works) with extra elements `failed`
 # (data.frame trajectory/reason) and `warnings` (named list).
 safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
@@ -130,17 +131,9 @@ safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
       next
     }
     sub <- if (has_traj) prepared[prepared$trajectory == tv, , drop = FALSE] else prepared
-    w <- character(0)
-    fit <- tryCatch(
-      withCallingHandlers(
-        do.call(cyclotraj::analyze_trajectory,
-                c(list(sub, drop_patient = drop_patient, label = tv, family = family),
-                  fit_re)),
-        warning = function(cw) {
-          w <<- c(w, conditionMessage(cw)); invokeRestart("muffleWarning")
-        },
-        message = function(cm) invokeRestart("muffleMessage")),
-      error = function(e) e)
+    # cached per trajectory; a reference change is derived exactly (fit_cache.R)
+    ft <- cached_analyze_trajectory(sub, drop_patient, tv, family, fit_re)
+    fit <- ft$fit; w <- ft$warnings
     if (length(w)) warns[[tv]] <- unique(w)
     if (inherits(fit, "error")) {
       failed[[length(failed) + 1]] <- data.frame(

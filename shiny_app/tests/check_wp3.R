@@ -126,9 +126,8 @@ shiny::testServer(app, {
      "validation summary counts rows, units and arms")
   vh <- output[["datatab-validation"]]$html
   ok(grepl("Validation summary", vh) && grepl("Rows dropped", vh), "validation card on the Data tab before the fit")
-  ok(grepl("Fit models", output[["overview-cta"]]$html) &&
-     grepl("Check columns in the Data tab", output[["overview-cta"]]$html),
-     "upload, not fitted: Overview CTA is Fit models with the Data tab hint")
+  ok(grepl("Explore results", output[["overview-cta"]]$html),
+     "upload with a complete mapping fits automatically: Overview CTA is Explore results")
 
   ## back to the example, dark mode
   session$setInputs(`data-source` = "example", dark_mode = "dark")

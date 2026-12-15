@@ -48,6 +48,21 @@ shinyOptions(cache = cachem::cache_mem(max_size = 300 * 1024^2))
 
 ## ---- precomputed example fit (tools/precompute_example.R) ------------------
 EXAMPLE_FIT <- load_example_fit(file.path("data", "example_fit.rds"))
+## seed the per-trajectory fit cache, so a reference change on the example is
+## derived from these fits instead of refitted (R/fit_cache.R); the fits without
+## the patient random effect too, so that switch is not a full refit either
+if (!is.null(EXAMPLE_FIT)) {
+  try(fit_cache_register(EXAMPLE_FIT$analysis), silent = TRUE)
+  dp <- EXAMPLE_FIT$extra$drop_patient
+  if (!is.null(dp$trajectories)) {
+    a_dp <- EXAMPLE_FIT$analysis
+    a_dp$trajectories <- dp$trajectories; a_dp$warnings <- dp$warnings
+    a_dp$drop_patient <- TRUE
+    try(fit_cache_register(a_dp), silent = TRUE)
+    rm(a_dp)
+  }
+  rm(dp)
+}
 
 # The navbar collapses to the menu button below 1200px (Bootstrap's default for
 # page_navbar is 992px, where the eight tabs no longer fit on one row).
@@ -141,7 +156,7 @@ server <- function(input, output, session) {
   mod_across_server("across", fit, rule, dark)
   explore <- mod_explore_server("explore", fit, rule, data = data, dark = dark,
                                 jump = summary_tab$jump)
-  mod_datatab_server("datatab", data, dark)
+  mod_datatab_server("datatab", data, dark, fit = fit)
   mod_figure3_server("figure3", fit, rule, dark)
   export <- mod_export_server("export", fit, rule, data$settings)
 
