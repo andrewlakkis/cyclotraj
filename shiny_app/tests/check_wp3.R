@@ -39,9 +39,9 @@ plots <- list(
   fit_cont = plot_fit(sub1, tr1$continuous, "c", dark = TRUE, log_y = TRUE),
   fit_did = plot_fit(sub1, tr1$did, "d", dark = TRUE),
   emm = plot_emm(tr1, log_y = TRUE, dark = TRUE),
-  forest = plot_forest_vs_ref(e1, "arm_A", "holm", 0, dark = TRUE),
-  did_week = plot_did_by_week(e1, "arm_A", "holm", 0, dark = TRUE),
-  across = plot_arm_across(res, "arm_D", "holm", dark = TRUE),
+  forest = plot_forest_vs_ref(e1, "Control", "holm", 0, dark = TRUE),
+  did_week = plot_did_by_week(e1, "Control", "holm", 0, dark = TRUE),
+  across = plot_arm_across(res, "Combination", "holm", dark = TRUE),
   figure3 = plot_figure3(res, "holm", dark = TRUE))
 for (nm in names(plots)) {
   f <- file.path(tmp, paste0(nm, ".png"))
@@ -62,12 +62,12 @@ ok(identical(levels(sig_factor(TRUE, "raw")), c("Unadjusted P < 0.05", "Not sign
 
 ## ---- alt text --------------------------------------------------------------------
 for (ty in ALT_TYPES) {
-  a <- plot_alt_text(ty, res, "Traj 1", "holm", arm = "arm_D")
+  a <- plot_alt_text(ty, res, "Traj 1", "holm", arm = "Combination")
   ok(is.character(a) && length(a) == 1 && nchar(a) > 20 && !has_dash(a) && grepl("[.]$", a),
      sprintf("alt text '%s': %s", ty, a))
 }
 af <- plot_alt_text("forest", res, "Traj 1", "holm")
-ok(grepl("arm_A \\(reference\\)", af) && grepl("arm_D", af) &&
+ok(grepl("Control \\(reference\\)", af) && grepl("Combination", af) &&
    grepl("Holm", af), "forest alt names the reference, the significant arms and Holm")
 
 ## ---- template CSV ------------------------------------------------------------------
@@ -91,10 +91,10 @@ ok(identical(unname(FIELD_LABELS[c("clone", "patient", "treatment", "total", "tr
 
 ## ---- tables: names and Inf columns ---------------------------------------------------
 ok(ncol(drop_inf_cols(data.frame(a = 1:2, df = c(Inf, Inf)))) == 1, "df = Inf columns are hidden")
-w <- slopes_reactable(slopes_table_df(slopes_vs_ref(tr1, "arm_A")))
+w <- slopes_reactable(slopes_table_df(slopes_vs_ref(tr1, "Control")))
 wn <- vapply(w$x$tag$attribs$columns, function(c) c$name, character(1))
 ok(all(c("Odds ratio per week", "95% CI", "SE (log odds)", "z", "P (Tukey)") %in% wn), "slope table column names")
-dn <- vapply(did_ref_reactable(did_ref_table_df(did_vs_ref(tr1, "arm_A")))$x$tag$attribs$columns,
+dn <- vapply(did_ref_reactable(did_ref_table_df(did_vs_ref(tr1, "Control")))$x$tag$attribs$columns,
              function(c) c$name, character(1))
 ok(all(c("Ratio of ORs", "95% CI", "P (raw)", "P (Holm)") %in% dn), "DiD table column names")
 ok(!has_dash(about_panel() |> as.character()), "About has no em/en dash")
@@ -189,7 +189,16 @@ ok(any(grepl("run separately for each trajectory", sch, fixed = TRUE)) &&
    !any(grepl("each group (or trajectory)", sch, fixed = TRUE)),
    "schematic bracket says trajectory, not group")
 ok(!grepl("P = |p = |p < ", ov_html), "Overview UI shows no P values")
-ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD)), "Overview text has no em/en dashes")
+ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD, OVERVIEW_TRAJ)), "Overview text has no em/en dashes")
+ok(grepl("A trajectory is a group of units", ov_html, fixed = TRUE), "Overview says what a trajectory is")
+ok(file.exists("shiny_app/www/pipeline_dark.svg") && grepl('src="pipeline_dark.svg"', ov_html, fixed = TRUE) &&
+   any(grepl("pipeline-dark", readLines("shiny_app/www/app.css", warn = FALSE), fixed = TRUE)),
+   "Overview has a dark-mode schematic swapped in by the theme")
+svg_txt <- paste(readLines("shiny_app/www/pipeline.svg", warn = FALSE), collapse = "")
+ok(any(grepl("Drug A", sch, fixed = TRUE)) && any(grepl("Control", sch, fixed = TRUE)) &&
+   !any(grepl("anti-PD-1|anti-CTLA-4", sch)),
+   "schematic uses the example's arm names (Control, Drug A, Drug B, Combination)")
+ok(grepl('<path', svg_txt, fixed = TRUE), "pipeline.svg is a rendered vector file")
 
 ## ---- Refit: shown only when it does something -------------------------------------------
 ok(identical(refit_reason("fitted", TRUE), "stale"), "refit_reason: fitted + settings changed -> stale")

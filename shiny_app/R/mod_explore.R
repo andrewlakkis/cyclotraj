@@ -50,7 +50,7 @@ mod_explore_ui <- function(id) {
         icon = fontawesome::fa("arrows-left-right-to-line"),
         how_to_read(
           shiny::p("Each point compares one arm with the reference, with a 95% CI: right of",
-            "the dashed line (forest) or above it (by week) means a faster rise. Filled",
+            "the dashed line (forest) or above it (by week) means a faster rise (or slower fall) than the reference. Filled",
             "points are significant under the sidebar rule.")),
         bslib::layout_columns(col_widths = c(12, 12), fill = FALSE,
           fixed_plot(ns("forest"), 420),
@@ -203,7 +203,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     })
     output$verdict <- shiny::renderUI({
       tags <- agreement_tags(eff(), rule())
-      verdict_chips(tags, ref(), rule(), bad_models = bad_models())
+      verdict_chips(tags, ref(), rule(), bad_models = bad_models(), eff = eff())
     })
     output$badge <- shiny::renderUI(trajectory_badges(diag()))
 
@@ -222,17 +222,25 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     n_arms <- shiny::reactive(nlevels(droplevels(sub_data()$treatment)))
     shiny::observe(set_plot_height(session, "fit_cont", fit_plot_height(n_arms())))
     shiny::observe(set_plot_height(session, "fit_did", fit_plot_height(n_arms())))
-    shiny::observe(set_plot_height(session, "forest", forest_plot_height(
-      eff(), ref(), rule(), rweek(), sc(),
-      session$clientData[[paste0("output_", session$ns("forest"), "_width")]])))
+    forest_h <- function() forest_plot_height(eff(), ref(), rule(), rweek(), sc(),
+      session$clientData[[paste0("output_", session$ns("forest"), "_width")]])
+    shiny::observe(set_plot_height(session, "forest", forest_h()))
+    # The fit plots and the forest are drawn only at the height set for them
+    # (plot_size_guard(), in the cache key because bindCache() isolates the
+    # plot body), so they never draw at the old size and snap.
     output$fit_cont <- shiny::renderPlot(b_cont(dark()), res = 100, alt = alt("fit_cont")) |>
-      shiny::bindCache(tkey(), "cont", log_y(), sizePolicy = exact_plot_size)
+      shiny::bindCache(tkey(), "cont", log_y(),
+                       plot_size_guard(session, "fit_cont", fit_plot_height(n_arms())),
+                       sizePolicy = exact_plot_size)
     output$fit_did <- shiny::renderPlot(b_did(dark()), res = 100, alt = alt("fit_did")) |>
-      shiny::bindCache(tkey(), "did", log_y(), sizePolicy = exact_plot_size)
+      shiny::bindCache(tkey(), "did", log_y(),
+                       plot_size_guard(session, "fit_did", fit_plot_height(n_arms())),
+                       sizePolicy = exact_plot_size)
     output$emm <- shiny::renderPlot(b_emm(dark()), res = 100, alt = alt("emm")) |>
       shiny::bindCache(tkey(), "emm", log_y(), sizePolicy = exact_plot_size)
     output$forest <- shiny::renderPlot(b_forest(dark()), res = 100, alt = alt("forest")) |>
-      shiny::bindCache(tkey(), "forest", rule(), sizePolicy = exact_plot_size)
+      shiny::bindCache(tkey(), "forest", rule(), plot_size_guard(session, "forest", forest_h()),
+                       sizePolicy = exact_plot_size)
     output$did_week <- shiny::renderPlot(b_week(dark()), res = 100, alt = alt("did_week")) |>
       shiny::bindCache(tkey(), "did_week", rule(), sizePolicy = exact_plot_size)
 

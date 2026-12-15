@@ -112,27 +112,38 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 #idle-overlay h2 { font-size: 1.25rem; margin-bottom: .5rem; }
 
 /* ---- Sidebar (R/mod_data.R) ------------------------------------------------ */
-/* Refit stays visible at the top of the scrolling sidebar. `.sidebar` is
-   the scroll container; the sticky row covers what scrolls beneath it. */
-.sidebar-fit-sticky { position: sticky; top: 0; z-index: 5;
-  /* --_sidebar-bg is a translucent tint: lay it over the opaque body colour. */
+/* `.sidebar` is the scroll container. The title is a sticky strip at the top
+   that the collapse arrow sits on, so scrolled settings never pass under the
+   arrow; it replaces bslib's empty top padding (room for the arrow). Sticky
+   strips use an opaque background: --_sidebar-bg is a translucent tint, laid
+   over the opaque body colour. Full sidebar width (the negative margins
+   cancel the content padding) so nothing shows at the edges. */
+.bslib-sidebar-layout > .sidebar > .sidebar-content { padding-top: 0; gap: 1rem; }
+.bslib-sidebar-layout > .sidebar > .sidebar-content > .sidebar-title {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center;
+  height: 3rem; margin: 0 -1.5rem; padding: 0 3.5rem 0 1.5rem;
   background-color: var(--bs-body-bg);
   background-image: linear-gradient(var(--_sidebar-bg, transparent), var(--_sidebar-bg, transparent));
-  /* Full sidebar width (cancel the content padding) so nothing shows at the
-     edges; the right padding keeps the button clear of the collapse arrow. */
-  margin: 0 -1.5rem .25rem; padding: .35rem 3.25rem .6rem 1.5rem;
+  box-shadow: 0 1px 0 var(--bs-border-color-translucent); }
+/* Refit stays visible too, just under the title strip. */
+.sidebar-fit-sticky { position: sticky; top: 3rem; z-index: 5;
+  background-color: var(--bs-body-bg);
+  background-image: linear-gradient(var(--_sidebar-bg, transparent), var(--_sidebar-bg, transparent));
+  margin: -.5rem -1.5rem 0; padding: .5rem 1.5rem .6rem;
   border-bottom: 1px solid var(--bs-border-color); }
+.sidebar-sig .form-group, .sidebar-sig .shiny-input-container { margin-bottom: 0; }
+/* A long choice ends in an ellipsis before the caret instead of running under it. */
+.sidebar .selectize-control.single .selectize-input > .item { max-width: calc(100% - 1rem);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
 .sidebar-fit-sticky .bslib-task-button { font-weight: 600; }
 /* Collapsible sections: denser headers and bodies than the bslib default. */
 .sidebar .sidebar-sections .accordion-button { padding: .5rem .75rem; font-weight: 600; }
 .sidebar .sidebar-sections .accordion-body { padding: .6rem .75rem; }
 .sidebar .sidebar-sections .accordion .accordion-button { font-weight: 500; }
-/* Collapse arrow: opaque and above scrolled content, and the title row keeps
-   clear of it, so labels never run underneath the arrow. */
+/* Collapse arrow: above the title strip (it is centred on it), opaque. */
 .bslib-sidebar-layout > .collapse-toggle { z-index: 6; background-color: var(--bs-body-bg);
   background-image: linear-gradient(var(--_sidebar-bg, transparent), var(--_sidebar-bg, transparent));
   border-radius: 50%; }
-.bslib-sidebar-layout > .sidebar > .sidebar-content > .sidebar-title { padding-right: 2rem; }
 /* Info notes: body text on a faint teal tint instead of Bootstrap's cyan
    (which clashes with the teal theme). Contrast stays well above WCAG AA
    4.5:1 in both themes; links inside keep the theme's link colour. */
@@ -144,15 +155,20 @@ a.cyclotraj-stale { pointer-events: none; opacity: 0.5; cursor: not-allowed; }
 
 /* ---- Overview (R/mod_overview.R) ------------------------------------------- */
 /* Lead sentence, pipeline schematic and one call to action. */
-.ov-lead { font-size: 1.1rem; text-align: center; margin-bottom: .5rem; }
-/* Light frame in both themes: the SVG has a transparent background. In dark
-   mode it is off-white with a border, so it is not a bright slab. */
+.ov-lead { font-size: 1.1rem; text-align: center; margin-bottom: .25rem; }
+.ov-sub { text-align: center; max-width: 760px; margin: 0 auto .75rem; }
+/* The SVGs have transparent backgrounds. Light mode: white frame and the dark-ink
+   schematic. Dark mode: a dark frame and the light-ink version
+   (www/pipeline_dark.svg), so the figure is not a bright slab. */
 .ov-hero { background: #fff; border-radius: 8px; padding: .5rem; max-width: 1200px;
   margin: 0 auto; }
-[data-bs-theme="dark"] .ov-hero { background: #f4f4f4; border: 1px solid #5a5d60; }
+[data-bs-theme="dark"] .ov-hero { background: #26292C; border: 1px solid #3A3F44; }
 /* The figure never shrinks below a readable width; narrower panels scroll. */
 .pipeline-scroll { overflow-x: auto; }
 .pipeline-fig { display: block; width: 100%; min-width: 860px; height: auto; }
+.pipeline-dark { display: none; }
+[data-bs-theme="dark"] .pipeline-light { display: none; }
+[data-bs-theme="dark"] .pipeline-dark { display: block; }
 .ov-cta { text-align: center; margin-top: 1rem; }
 .fit-main-btn { font-weight: 600; }
 /* Summary table headers that carry a definition tooltip. */

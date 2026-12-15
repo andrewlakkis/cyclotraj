@@ -100,9 +100,19 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
     shiny::observe(session$sendCustomMessage("cyclo-fig3-size", list(
       id = session$ns("plot"), n_traj = length(res()$trajectories),
       n_arms = max(1L, length(arms())), min_width = FIG3_MIN_WIDTH)))
+    # Drawn only once the output has the height plot_size.js gives it for
+    # its width (same formula), so the figure never draws small and snaps.
+    # The guard sits in the cache key: bindCache() isolates the plot body.
+    size_ok <- function() {
+      w <- session$clientData[[paste0("output_", session$ns("plot"), "_width")]]
+      shiny::req(is.numeric(w), cancelOutput = TRUE)
+      plot_size_guard(session, "plot", fig3_height_px(w, length(res()$trajectories),
+                                                      max(1L, length(arms()))))
+    }
     output$plot <- shiny::renderPlot(build(dark()), res = 100,
       alt = shiny::reactive(plot_alt_text("figure3", res(), rule = rule()))) |>
-      shiny::bindCache(fit$key(), rule(), arms(), log_y(), dark(), sizePolicy = exact_plot_size)
+      shiny::bindCache(fit$key(), rule(), arms(), log_y(), dark(), size_ok(),
+                       sizePolicy = exact_plot_size)
 
     output$caption <- shiny::renderUI({
       r <- res()

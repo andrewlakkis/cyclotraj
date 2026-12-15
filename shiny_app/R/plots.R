@@ -14,8 +14,48 @@ GLYPH_DOWN <- "▼"
 ink_col <- function(dark = FALSE) if (isTRUE(dark)) DARK_INK else .ink
 muted_col <- function(dark = FALSE) if (isTRUE(dark)) "#B5BBC1" else "grey30"
 line_col <- function(dark = FALSE) if (isTRUE(dark)) "#8C949C" else .grey
-obs_col <- function(dark = FALSE) if (isTRUE(dark)) "#5A6066" else "grey80"
+obs_col <- function(dark = FALSE) if (isTRUE(dark)) "#8C949C" else "grey55"
 bg_col <- function(dark = FALSE) if (isTRUE(dark)) DARK_BG else "white"
+# Observed unit series sit faintly under the fits, so the coloured fits
+# dominate: thin lines at low alpha in both modes.
+OBS_ALPHA <- 0.16
+OBS_LINEWIDTH <- 0.25
+# x-axis title of every plot with time on the x axis.
+X_TIME_LAB <- "Week"
+
+# Observed series layers. On a log axis a zero has no position: it is drawn
+# as a faint point at the floor and the line is not drawn through it, so the
+# floor does not read as data trending to zero. A positive value with no
+# positive neighbour (no segment to draw) is also a faint point. `d` has the
+# columns named by x, y, group; `zero` flags the rows drawn at the floor.
+# Returns list(line =, points =): the line layer goes first (under the fits);
+# the points layer (NULL when there are none) is added last, so the layer
+# indices of the fits do not depend on the data. The points are tiny, faint
+# and at the floor, below the fits.
+obs_layers <- function(d, x, y, group, zero = NULL, dark = FALSE) {
+  d <- as.data.frame(d)
+  if (is.null(zero)) zero <- rep(FALSE, nrow(d))
+  d$.zero <- zero %in% TRUE
+  d$.yl <- ifelse(d$.zero, NA_real_, d[[y]])
+  d <- d[order(d[[group]], d[[x]]), , drop = FALSE]
+  g <- as.character(d[[group]])
+  nb <- function(k) {   # does the row k steps away (same series) carry a line value?
+    i <- seq_len(nrow(d)) + k
+    ok <- i >= 1 & i <= nrow(d)
+    out <- rep(FALSE, nrow(d))
+    out[ok] <- g[i[ok]] == g[ok] & !is.na(d$.yl[i[ok]])
+    out
+  }
+  d$.lone <- !d$.zero & !is.na(d$.yl) & !nb(-1) & !nb(1)
+  pts <- d[d$.zero | d$.lone, , drop = FALSE]
+  col <- obs_col(dark)
+  list(
+    line = ggplot2::geom_line(data = d, ggplot2::aes(.data[[x]], .data$.yl, group = .data[[group]]),
+                              colour = col, alpha = OBS_ALPHA, linewidth = OBS_LINEWIDTH, na.rm = TRUE),
+    points = if (nrow(pts)) ggplot2::geom_point(data = pts, ggplot2::aes(.data[[x]], .data[[y]]),
+                                                colour = col, alpha = 2 * OBS_ALPHA, size = 0.8,
+                                                stroke = 0))
+}
 
 # ---- text that fits the rendered plot ------------------------------------------
 # On screen every plot is drawn at its output's CSS size with res = 100, so
@@ -185,6 +225,68 @@ scale_y_freq <- function(log_y = FALSE) {
                                                      scientific = FALSE, trim = TRUE))
 }
 
+# ---- drawing at the final size ---------------------------------------------------
+# Plot heights are set in the browser (set_plot_height(), www/plot_size.js);
+# a render that starts before the browser has applied the new height would
+# draw at the old size and then snap to the new one. These guards hold the
+# render (req(cancelOutput = TRUE): the output keeps what it shows) until the
+# output reports the height it was given, so the first image is final. If the
+# browser never reports that height (for example an outdated cached
+# plot_size.js), the plot is drawn anyway after `wait_ms`.
+plot_height_ready <- function(session, id, px) {
+  h <- session$clientData[[paste0("output_", session$ns(id), "_height")]]
+  is.numeric(h) && length(h) == 1L && is.finite(px) && abs(h - round(px)) <= 2
+}
+plot_size_guard <- function(session, id, px, wait_ms = 1500) {
+  # No browser behind a test session (shiny::testServer): nothing to wait for.
+  root <- tryCatch(session$rootScope(), error = function(e) session)
+  if (inherits(root, "MockShinySession")) return(invisible(TRUE))
+  waits <- session$userData$cyclo_size_wait
+  if (is.null(waits)) waits <- session$userData$cyclo_size_wait <- new.env()
+  key <- paste(session$ns(id), round(px))
+  if (plot_height_ready(session, id, px)) {
+    if (exists(key, envir = waits, inherits = FALSE)) rm(list = key, envir = waits)
+    return(invisible(TRUE))
+  }
+  # A wait left over from an earlier visit (tab hidden meanwhile) starts anew.
+  t0 <- get0(key, envir = waits, inherits = FALSE)
+  el <- if (is.null(t0)) Inf else as.numeric(difftime(Sys.time(), t0, units = "secs")) * 1000
+  if (el > wait_ms + 3000) { assign(key, t0 <- Sys.time(), envir = waits); el <- 0 }
+  if (el >= wait_ms) return(invisible(TRUE))
+  shiny::invalidateLater(250)
+  shiny::req(FALSE, cancelOutput = TRUE)
+}
+
+# ---- random effects in words ---------------------------------------------------
+# Plain words for an lme4 random-effects string as fitted by cyclotraj, e.g.
+# "(1 | clone_id) + (1 | patient_id)" -> "Intercepts for unit and subject".
+# subject = TRUE: one series per subject, so clone_id is the subject. A term
+# the app does not build returns the string unchanged.
+re_words <- function(re, subject = FALSE) {
+  vapply(as.character(re), function(r) {
+    if (is.na(r) || !nzchar(r)) return(r)
+    terms <- regmatches(r, gregexpr("\\([^()]*\\)", r))[[1]]
+    if (!length(terms)) return(r)
+    who <- c(clone_id = if (isTRUE(subject)) "subject" else "unit", patient_id = "subject")
+    int <- character(0); slp <- character(0); tt <- FALSE
+    for (t in terms) {
+      m <- regmatches(t, regexec("^\\(\\s*(.*?)\\s*\\|\\s*([A-Za-z_.]+)\\s*\\)$", t))[[1]]
+      if (length(m) != 3 || !m[3] %in% names(who)) return(r)
+      g <- who[[m[3]]]; lhs <- gsub("\\s+", "", m[2])
+      if (identical(lhs, "1")) int <- c(int, g)
+      else if (identical(lhs, "0+timepoint_num")) slp <- c(slp, g)
+      else if (grepl("^0\\+\\.tt_", lhs)) tt <- TRUE
+      else return(r)
+    }
+    and <- function(x) paste(unique(x), collapse = " and ")
+    parts <- c(if (length(int)) sprintf("%s for %s", if (length(unique(int)) > 1) "intercepts" else "intercept", and(int)),
+               if (length(slp)) sprintf("%s for %s", if (length(unique(slp)) > 1) "slopes" else "slope", and(slp)),
+               if (tt) "subject-level treatment by time")
+    out <- paste(parts, collapse = "; ")
+    paste0(toupper(substr(out, 1, 1)), substr(out, 2, nchar(out)))
+  }, character(1), USE.NAMES = FALSE)
+}
+
 # ---- Summary-table heatmap: the primary test per trajectory x arm ----------
 # Each tile prints and marks ONE P value: the primary 1-df Wald (Gaussian: t)
 # test of the arm-versus-reference interaction term, under the active rule
@@ -280,9 +382,11 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   }, character(1))
   ggplot2::ggplot(d, ggplot2::aes(.data$arm_lab, .data$trajectory, fill = .data$neglogp)) +
     ggplot2::geom_tile(colour = bg_col(dark), linewidth = 1.1) +
-    ggplot2::geom_tile(data = d[d$sig, , drop = FALSE], fill = NA,
+    # outline of the significant tiles (none: no layer, which would warn
+    # about an empty linetype)
+    (if (any(d$sig)) ggplot2::geom_tile(data = d[d$sig, , drop = FALSE], fill = NA,
                        colour = ink_col(dark), linewidth = 0.9, width = 0.94, height = 0.9,
-                       linetype = ifelse(d$unconv[d$sig], "dashed", "solid")) +
+                       linetype = ifelse(d$unconv[d$sig], "dashed", "solid"))) +
     ggplot2::geom_text(ggplot2::aes(label = .data$lab), size = 3.2, lineheight = 0.95,
                        colour = txt_col) +
     ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, NA),
@@ -357,17 +461,18 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     ylab <- model_scale_label(sub_data)
   }
   fl <- NA_real_
+  zero <- NULL
   if (isTRUE(log_y)) {
     fl <- log_floor(c(obs$perc, pred$lower))
+    zero <- !is.na(obs$perc) & obs$perc <= 0
     obs$perc <- pmax(obs$perc, fl)
     pred$lower <- pmax(pred$lower, fl)
   }
   pal <- arm_palette(levs, dark)
   lt <- if (is_cont) "solid" else "dashed"
+  ol <- obs_layers(obs, "timepoint_num", "perc", "clone_id", zero, dark)
   p <- ggplot2::ggplot() +
-    ggplot2::geom_line(data = obs,
-      ggplot2::aes(.data$timepoint_num, .data$perc, group = .data$clone_id),
-      alpha = 0.35, colour = obs_col(dark)) +
+    ol$line +
     ggplot2::geom_ribbon(data = pred,
       ggplot2::aes(.data$timepoint_num, ymin = .data$lower, ymax = .data$upper,
                    fill = .data$treatment), alpha = 0.22) +
@@ -376,6 +481,7 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
       linewidth = 1.1, linetype = lt)
   if (!is_cont) p <- p + ggplot2::geom_point(data = pred,
       ggplot2::aes(.data$timepoint_num, .data$fitted, colour = .data$treatment), size = 2.2)
+  if (!is.null(ol$points)) p <- p + ol$points
   tw <- if (is.null(width_px)) NULL else width_px - 16
   p + ggplot2::facet_wrap(~ treatment_label, ncol = ncol_f) +
     ggplot2::scale_colour_manual(values = pal, guide = "none") +
@@ -385,9 +491,9 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     ggplot2::labs(title = wrap_px(title, tw, 14.4, TRUE),
       subtitle = wrap_px(sprintf("Pointwise 95%% CI; reference %s, week %s",
                                  arm_label(ref), levels(sub_data$timepoint_cat)[1]), tw, 12),
-      caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; zero values drawn at %s%%.",
+      caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; zero values drawn as points at %s%%.",
                                                    format(signif(fl, 2))), tw, 9.6) else NULL,
-      x = "Time (weeks)", y = ylab) +
+      x = X_TIME_LAB, y = ylab) +
     theme_cyclo(12, dark)
 }
 
@@ -519,7 +625,7 @@ plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE
     ggplot2::scale_x_continuous(breaks = sort(unique(c(e$time, as.numeric(ref_week))))) +
     (if (is_ratio_scale(scale)) ggplot2::scale_y_log10() else NULL) +
     ggplot2::facet_wrap(~ arm_lab, nrow = 1) +
-    ggplot2::labs(x = "Week",
+    ggplot2::labs(x = X_TIME_LAB,
                   y = wrap_px(switch(scale,
                     odds_ratio = sprintf("Ratio of ORs vs week %s (log scale)", format(ref_week)),
                     ratio = sprintf("%s vs week %s (log scale)", eff_label(scale, "did"), format(ref_week)),
@@ -569,7 +675,7 @@ plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE,
     ggplot2::scale_shape_manual(values = shapes, labels = labs, name = NULL) +
     ggplot2::scale_x_continuous(breaks = sort(unique(e$week))) +
     scale_y_freq(log_y) +
-    ggplot2::labs(x = "Week", y = ylab,
+    ggplot2::labs(x = X_TIME_LAB, y = ylab,
                   title = "Marginal means",
                   subtitle = wrap_px("Estimated marginal means (difference-in-differences model), pointwise 95% CI", tw, 12),
                   caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; values below %s%% drawn at the floor.",
@@ -627,9 +733,14 @@ plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE,
      else ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.3)))) +
     ggplot2::labs(
       x = x_lab, y = NULL,
-      subtitle = wrap_px(sprintf(paste0("%s versus %s: right of %s = steeper rise, left = steeper decline.\n",
-                                        "Text: model(s) with %s."),
-                                 arm_label(arm), arm_label(ref), format(null_of(scale)), rule_label(rule)),
+      # The DiD abbreviation is spelled out on the same line, and only when a
+      # "DiD only" label is drawn.
+      subtitle = wrap_px(sprintf(paste0("%s versus %s: right of %s = gains on %s over time, left = falls behind.\n",
+                                        "Text: model(s) with %s%s."),
+                                 arm_label(arm), arm_label(ref), format(null_of(scale)),
+                                 arm_label(ref), rule_label(rule),
+                                 if (any(grepl("DiD", d$tag_txt, fixed = TRUE)))
+                                   " (DiD: difference-in-differences)" else ""),
                          if (is.null(width_px)) NULL else width_px - 16, 12)) +
     theme_cyclo(12, dark)
 }

@@ -32,16 +32,20 @@ ok(grepl("Not converged", tb) && !grepl("Subject variance", tb),
 ok(grepl("Subject variance", html(trajectory_badges(dg_ok))) &&
    !grepl("Not converged", html(trajectory_badges(dg_ok))),
    "trajectory_badges: singular fit alone shows only the subject-variance badge")
+sv <- html(patient_re_badge(dg_ok))
+ok(grepl("bg-info-subtle", sv) && !grepl("text-bg-warning|triangle", sv) &&
+   grepl("expected with few subjects per arm", sv),
+   "subject-variance note is a neutral info note, not a warning")
 
-vtags <- data.frame(trajectory = "T1", arm = "arm_B", s_sig = TRUE, d_sig = FALSE,
+vtags <- data.frame(trajectory = "T1", arm = "Drug A", s_sig = TRUE, d_sig = FALSE,
                    tag = "slope only", slope_or = 0.9, direction = "down",
                    stringsAsFactors = FALSE)
-v_ok <- html(verdict_chips(vtags, "arm_A", "holm"))
-v_bad <- html(verdict_chips(vtags, "arm_A", "holm", converged = FALSE))
+v_ok <- html(verdict_chips(vtags, "Control", "holm"))
+v_bad <- html(verdict_chips(vtags, "Control", "holm", converged = FALSE))
 ok(!grepl("not converged", v_ok) && !grepl("chip-unconverged", v_ok), "converged: plain chips")
 ok(grepl("fit not converged", v_bad) && grepl("chip-unconverged", v_bad) &&
    grepl("interpret with caution", v_bad), "not converged: chips qualified (outline + tooltip)")
-ok(grepl("fit not converged", html(verdict_chips(vtags[0, ], "arm_A", "holm", converged = FALSE))),
+ok(grepl("fit not converged", html(verdict_chips(vtags[0, ], "Control", "holm", converged = FALSE))),
    "not converged, nothing significant: the no-difference line is qualified too")
 
 ## ---- convergence_table on real (synthetic) analyses -----------------------------
@@ -54,6 +58,8 @@ fake <- ex; fake$diagnostics$converged[fake$diagnostics$trajectory == "Traj 4" &
                                        fake$diagnostics$model == "did"] <- FALSE
 fake$failed <- data.frame(trajectory = "Traj 9", reason = "x", stringsAsFactors = FALSE)
 cvf <- convergence_table(fake)
+# the precomputed fit stores its convergence table; rebuild it for the edited copy
+fake$convergence <- cvf
 ok(identical(nonconverged_trajectories(fake), "Traj 4") &&
    identical(cvf$models[cvf$trajectory == "Traj 4"], "did") &&
    isTRUE(cvf$failed[cvf$trajectory == "Traj 9"]) && !cvf$converged[cvf$trajectory == "Traj 9"],
@@ -70,6 +76,8 @@ ok(is.data.frame(rs$convergence) && nrow(rs$convergence) == 1,
 ok(identical(rs$convergence$converged, all(rs$diagnostics$converged %in% TRUE)),
    "subject demo: convergence flag agrees with the Diagnostics table")
 SUBJ_CONV <- rs$convergence$converged
+ok(isTRUE(SUBJ_CONV) && !length(unlist(rs$warnings)),
+   "subject demo (regenerated) converges cleanly: no lme4 warnings in either model")
 
 ## ---- non-convergence surfaced wherever significance is shown --------------------
 ## (regression: the Summary table, heatmap and Summary figure showed results
@@ -79,12 +87,12 @@ ok(identical(tag_unconverged(c("both", "slope only", "DiD only", NA), "continuou
    identical(tag_unconverged(c("both", "slope only", "DiD only"), "did"), c(TRUE, FALSE, TRUE)) &&
    !any(tag_unconverged(c("both", "DiD only"), character(0))),
    "tag_unconverged: a tag is flagged only when its deciding model failed")
-vt2 <- rbind(vtags, transform(vtags, arm = "arm_C", tag = "DiD only", s_sig = FALSE, d_sig = TRUE))
-v_did <- html(verdict_chips(vt2, "arm_A", "holm", bad_models = "did"))
+vt2 <- rbind(vtags, transform(vtags, arm = "Drug B", tag = "DiD only", s_sig = FALSE, d_sig = TRUE))
+v_did <- html(verdict_chips(vt2, "Control", "holm", bad_models = "did"))
 ok(lengths(regmatches(v_did, gregexpr("chip-unconverged", v_did))) == 1 &&
    grepl("DiD fit not converged", v_did),
    "DiD fit not converged: only the DiD-only chip is dashed")
-v_cont <- html(verdict_chips(vt2, "arm_A", "holm", bad_models = "continuous"))
+v_cont <- html(verdict_chips(vt2, "Control", "holm", bad_models = "continuous"))
 ok(lengths(regmatches(v_cont, gregexpr("chip-unconverged", v_cont))) == 1 &&
    grepl("continuous-time fit not converged", v_cont),
    "continuous-time fit not converged: only the slope chip is dashed")
@@ -144,19 +152,20 @@ shiny::testServer(app, {
   ok(is.data.frame(a$convergence) && all(a$convergence$converged),
      "precomputed example gets a convergence table from the fit module")
   session$setInputs(`explore-traj` = "Traj 1")
-  ok(!grepl("Not converged", output[["explore-badge"]]$html) &&
-     !grepl("not converged", output[["explore-verdict"]]$html) &&
-     !grepl("Not converged", output[["across-caption"]]$html) &&
-     !grepl("not converged", output[["fit-status"]]$html),
+  ok(!grepl("Not converged", output[["explore-badge"]]$html %||% "") &&
+     !grepl("not converged", output[["explore-verdict"]]$html %||% "") &&
+     !grepl("Not converged", output[["across-caption"]]$html %||% "") &&
+     !grepl("not converged", output[["fit-status"]]$html %||% ""),
      "example: no convergence warning anywhere")
   session$setInputs(`data-source` = "subject_demo")
   a2 <- analysis()
   conv <- all(a2$diagnostics$converged %in% TRUE)
   ok(identical(conv, SUBJ_CONV), "subject demo in the app: same convergence as the direct fit")
-  badge <- output[["explore-badge"]]$html
-  verdict <- output[["explore-verdict"]]$html
-  across <- output[["across-caption"]]$html
-  status <- output[["fit-status"]]$html
+  # a converged fit may render no badge at all (NULL html)
+  badge <- output[["explore-badge"]]$html %||% ""
+  verdict <- output[["explore-verdict"]]$html %||% ""
+  across <- output[["across-caption"]]$html %||% ""
+  status <- output[["fit-status"]]$html %||% ""
   ok(identical(grepl("Not converged", badge), !conv), "Explore badge shown iff a model did not converge")
   ok(identical(grepl("not converged", verdict), !conv), "verdict qualified iff a model did not converge")
   ok(identical(grepl("Not converged", across), !conv), "Across note shown iff a model did not converge")
@@ -164,7 +173,7 @@ shiny::testServer(app, {
   ok(grepl("1 trajectory", status) && !grepl("1 trajectories", status), "sidebar: '1 trajectory', singular")
   ok(identical(grepl("Not converged", output[["summary-conv_note"]]$html %||% ""), !conv),
      "Summary table note shown iff a model did not converge")
-  ok(identical(grepl("Not converged", output[["figure3-caption"]]$html), !conv),
+  ok(identical(grepl("Not converged", output[["figure3-caption"]]$html %||% ""), !conv),
      "Summary figure caption note shown iff a model did not converge")
 })
 
@@ -178,7 +187,28 @@ ok(all(UPLOAD_ACCEPT %in% c(".csv", ".tsv", ".txt", ".xlsx", ".xls")) &&
 ## the Trajectories filter is its own sidebar section, not inside References
 ok(grepl('data-value="traj"', ui_html, fixed = TRUE), "Trajectories sidebar section exists")
 refs <- regmatches(ui_html, regexpr('data-value="refs".*?data-value="re"', ui_html))
-ok(length(refs) == 1 && !grepl("traj_ui", refs), "References section no longer holds the trajectory filter")
+ok(length(refs) == 1 && !grepl("traj_ui", refs), "reference section no longer holds the trajectory filter")
+## sidebar layout: only Data open; the reference section is named for what it sets;
+## Transform shown only for continuous outcomes; empty-upload sections hidden;
+## the significance rule sits outside the sections; Download all needs a fit
+item_tag <- function(v) regmatches(ui_html, regexpr(sprintf('<div[^>]*data-value="%s"[^>]*>', v), ui_html))
+ok(grepl("Reference arm and week", ui_html, fixed = TRUE) && !grepl(">References<", ui_html, fixed = TRUE),
+   "sidebar section is named 'Reference arm and week'")
+ok(!grepl("Not used for count data", ui_html, fixed = TRUE) &&
+   grepl("continuous_example", item_tag("transform"), fixed = TRUE),
+   "Transform section is hidden (not explained) for count data")
+ok(all(vapply(c("traj", "refs"), function(v) grepl("no_file", item_tag(v), fixed = TRUE), logical(1))),
+   "Trajectories and reference sections hidden while Upload has no file")
+collapse_of <- function(v) sub('.*accordion-collapse', "", regmatches(ui_html,
+  regexpr(sprintf('data-value="%s".*?accordion-collapse[^"]*"', v), ui_html)))
+ok(grepl("show", collapse_of("data")) &&
+   !any(vapply(c("traj", "transform", "refs", "re"), function(v) grepl("show", collapse_of(v)), logical(1))),
+   "only one sidebar section (Data) is open by default")
+ok(!grepl('data-value="inference"', ui_html, fixed = TRUE) && grepl('class="sidebar-sig"', ui_html, fixed = TRUE),
+   "significance rule sits outside the collapsible sections")
+zip_html <- html(mod_export_button("export"))
+ok(grepl("data-display-if", zip_html, fixed = TRUE) && grepl("fit-exportable", zip_html, fixed = TRUE),
+   "Download all (ZIP) is shown only while a fit exists and the mapping is valid")
 nf <- html(no_fit_card(shiny::NS("x"), "no_file"))
 ok(grepl(UPLOAD_FORMATS, nf, fixed = TRUE), "empty-state card lists every accepted format")
 ok(grepl(UPLOAD_FORMATS, html(empty_state_card(shiny::NS("x"))), fixed = TRUE),

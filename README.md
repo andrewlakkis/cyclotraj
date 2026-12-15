@@ -113,7 +113,7 @@ Requires R >= 4.1. Imports `lme4`, `emmeans`, `car`, `ggplot2`. The Gaussian
 library(cyclotraj)
 
 raw <- read_example_data()        # bundled synthetic example, 500 units x 4 timepoints
-res <- run_clone_analysis(raw, treatment_ref = "arm_A")
+res <- run_clone_analysis(raw, treatment_ref = "Control")
 
 results_table(res)                # one row per group x arm x model: df, chisq, P
 tr <- res$trajectories[["Traj 3"]]
@@ -122,7 +122,7 @@ tr$slopes                         # Tukey-adjusted pairwise slope contrasts
 ```
 
 The example is simulated so the two time encodings disagree somewhere, because
-that disagreement is the point. In group `Traj 3`, `arm_D` is given a transient
+that disagreement is the point. In group `Traj 3`, `Combination` is given a transient
 one-timepoint spike at week 3. The difference-in-differences model, which
 estimates each timepoint separately, localizes it decisively. The continuous-time
 model has to express the same effect as a slope, which averages a one-timepoint
@@ -130,8 +130,8 @@ spike over the whole follow-up, so it registers the effect far more weakly on th
 same data:
 
 ```
-Traj 3   continuous   arm_D    chisq = 12.0    P = 0.0025
-Traj 3   did          arm_D    chisq = 62.9    P = 7.3e-13
+Traj 3   continuous   Combination   chisq = 12.0    P = 0.0025
+Traj 3   did          Combination   chisq = 62.9    P = 7.3e-13
 ```
 
 Group `Traj 2` is simulated with no treatment effect at all, and nothing in it
@@ -141,7 +141,7 @@ to confirm on data where you know the truth.
 Lower-level control, one group at a time:
 
 ```r
-d  <- prepare_clone_data(raw, treatment_ref = "arm_A")   # validate + standardize
+d  <- prepare_clone_data(raw, treatment_ref = "Control")   # validate + standardize
 d1 <- d[d$trajectory == "Traj 1", ]
 
 m_cont <- fit_continuous(d1)
@@ -343,7 +343,7 @@ problem hard rather than to look tidy:
 | | |
 |---|---|
 | 500 units, 4 timepoints | 2,000 rows, balanced panel |
-| 18 subjects, 4 arms | deliberately unbalanced: 4 / 4 / 7 / 3 |
+| 18 subjects, 4 arms | `Control` (reference), `Drug A`, `Drug B`, `Combination`; deliberately unbalanced: 4 / 4 / 7 / 3 |
 | sample totals 145 to 3,387 | 23-fold spread, unrelated to arm |
 | 23% of counts exactly zero | median count 2, median frequency 0.29% |
 | unit variance >> subject variance | some fits are singular, by design |

@@ -16,7 +16,7 @@ cached <- function(key, expr) {
 ## one trajectory of the prepared data
 prep_traj <- function(label = "Traj 1") {
   d <- cached("prepared",
-              prepare_clone_data(read_example_data(), treatment_ref = "arm_A"))
+              prepare_clone_data(read_example_data(), treatment_ref = "Control"))
   cached(paste0("data_", label), d[d$trajectory == label, , drop = FALSE])
 }
 
@@ -46,9 +46,9 @@ test_that("joint_wald returns one row per non-reference treatment with valid p",
   jw <- joint_wald(mc)
   expect_equal(nrow(jw), nlevels(sub$treatment) - 1L)
   expect_true(all(jw$p_value >= 0 & jw$p_value <= 1))
-  ## Traj 1: arm_D is simulated with a strong slope effect, so the
+  ## Traj 1: Combination is simulated with a strong slope effect, so the
   ## omnibus test should detect it (see data-raw/make_example_data.R)
-  expect_lt(jw$p_value[jw$treatment == "arm_D"], 0.05)
+  expect_lt(jw$p_value[jw$treatment == "Combination"], 0.05)
 })
 
 test_that("predict_with_ci returns ordered, in-range bands", {
@@ -69,33 +69,33 @@ test_that("plot_trajectory returns a ggplot", {
 
 test_that("slope_contrasts recovers the simulated slope gap (Traj 1)", {
   ## Traj 1 is simulated with a reference slope of -0.075 per week and an
-  ## extra -0.145 per week for arm_D, so the arm_A - arm_D slope contrast
-  ## should land near +0.145 and be clearly significant. arm_B and arm_C get
+  ## extra -0.145 per week for Combination, so the Control - Combination slope contrast
+  ## should land near +0.145 and be clearly significant. Drug A and Drug B get
   ## extra slopes of -0.030 and -0.015, a gap of only 0.015, which should not
   ## be detectable with this many units.
   sc <- suppressWarnings(slope_contrasts(fit_cached("Traj 1", "continuous")))
   expect_equal(nrow(sc), choose(4, 2))
   expect_true(all(c("contrast", "estimate", "p.value") %in% names(sc)))
 
-  ad <- sc[sc$contrast == "arm_A - arm_D", ]
+  ad <- sc[sc$contrast == "Control - Combination", ]
   expect_equal(nrow(ad), 1L)
   ## tolerance is relative here: 0.2 allows +/- 0.029, about one standard
   ## error of the estimate
   expect_equal(ad$estimate, 0.145, tolerance = 0.2)
   expect_lt(ad$p.value, 0.01)
 
-  bc <- sc[sc$contrast == "arm_B - arm_C", ]
+  bc <- sc[sc$contrast == "Drug A - Drug B", ]
   expect_equal(bc$estimate, -0.015, tolerance = 0.05)
   expect_gt(bc$p.value, 0.05)
 })
 
 test_that("the DiD model places the simulated effect at the right weeks", {
-  ## Traj 4 gives arm_B a delayed step of +0.80 logits at week 6 and +0.95 at
-  ## week 9, with nothing at week 3, and gives arm_C and arm_D no effect at
+  ## Traj 4 gives Drug A a delayed step of +0.80 logits at week 6 and +0.95 at
+  ## week 9, with nothing at week 3, and gives Drug B and Combination no effect at
   ## all. The DiD parameterization should place the effect at the right weeks.
   md <- fit_cached("Traj 4", "did")
   b <- lme4::fixef(md)
-  step <- function(w) unname(b[paste0("treatmentarm_B:timepoint_cat", w)])
+  step <- function(w) unname(b[paste0("treatmentDrug A:timepoint_cat", w)])
   expect_equal(step(3), 0.00, tolerance = 0.3)
   expect_equal(step(6), 0.80, tolerance = 0.3)
   expect_equal(step(9), 0.95, tolerance = 0.3)
@@ -104,13 +104,13 @@ test_that("the DiD model places the simulated effect at the right weeks", {
   expect_equal(unique(jw_did$df), 3)
   ## include_baseline adds the reference-week main effect
   expect_equal(unique(joint_wald(md, include_baseline = TRUE)$df), 4)
-  expect_lt(jw_did$p_value[jw_did$treatment == "arm_B"], 0.001)
+  expect_lt(jw_did$p_value[jw_did$treatment == "Drug A"], 0.001)
 
-  ## the continuous model also flags arm_B (a step has a non-zero average
+  ## the continuous model also flags Drug A (a step has a non-zero average
   ## slope), while the two arms with no simulated effect stay non-significant
   jw_cont <- joint_wald(fit_cached("Traj 4", "continuous"))
-  expect_lt(jw_cont$p_value[jw_cont$treatment == "arm_B"], 0.001)
-  expect_true(all(jw_cont$p_value[jw_cont$treatment != "arm_B"] > 0.05))
+  expect_lt(jw_cont$p_value[jw_cont$treatment == "Drug A"], 0.001)
+  expect_true(all(jw_cont$p_value[jw_cont$treatment != "Drug A"] > 0.05))
 
   ## categorical branch of predict_with_ci: one row per arm x observed week
   pc <- predict_with_ci(md, prep_traj("Traj 4"))
@@ -121,7 +121,7 @@ test_that("the DiD model places the simulated effect at the right weeks", {
 test_that("the full pipeline runs end to end and returns a tidy table", {
   res <- cached("analysis_traj2", {
     raw <- read_example_data()
-    run_clone_analysis(raw[raw$k == "Traj 2", ], treatment_ref = "arm_A")
+    run_clone_analysis(raw[raw$k == "Traj 2", ], treatment_ref = "Control")
   })
   expect_s3_class(res, "cyclotraj_analysis")
   expect_identical(names(res$trajectories), "Traj 2")
@@ -148,7 +148,7 @@ test_that("joint_wald finds nothing in the group simulated as a true null", {
   ## every omnibus test is being evaluated under the null hypothesis.
   res <- cached("analysis_traj2", {
     raw <- read_example_data()
-    run_clone_analysis(raw[raw$k == "Traj 2", ], treatment_ref = "arm_A")
+    run_clone_analysis(raw[raw$k == "Traj 2", ], treatment_ref = "Control")
   })
   rt <- results_table(res)
   expect_equal(rt$df[rt$model == "continuous"], rep(1, 3))

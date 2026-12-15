@@ -9,14 +9,19 @@ DEFAULT_COLS <- list(clone = "clone_id", patient = "patient_alias",
                      count = "n", total = "n_tcells_tp", trajectory = "k")
 
 # Raw treatment code -> display label and colour (Okabe-Ito). The codes are
-# those of immune checkpoint blockade studies; they only relabel uploaded data
-# that uses them. Any other arm (such as the synthetic example's arm_A to arm_D)
-# keeps its raw name and takes a colour from arm_palette().
+# those of immune checkpoint blockade studies, plus the synthetic examples'
+# generic arms (Control, Drug A, Drug B, Combination), which take the same four
+# colours as the Overview pipeline diagram. The continuous example's codes
+# (ctrl, drug_A, drug_B) map to the same names and colours. Any other arm keeps
+# its raw name and takes a colour from arm_palette().
 ARM_MAP <- data.frame(
-  code   = c("aCTLA-4", "aPD1", "aPD-1 (naive)", "aPD-1 naive", "Combination"),
+  code   = c("aCTLA-4", "aPD1", "aPD-1 (naive)", "aPD-1 naive", "Combination",
+             "Control", "Drug A", "Drug B", "ctrl", "drug_A", "drug_B"),
   label  = c("anti-CTLA-4", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
-             "anti-PD-1 (naive)", "Combination"),
-  colour = c("#4D4D4D", "#0072B2", "#009E73", "#009E73", "#D95F02"),
+             "anti-PD-1 (naive)", "Combination", "Control", "Drug A", "Drug B",
+             "Control", "Drug A", "Drug B"),
+  colour = c("#4D4D4D", "#0072B2", "#009E73", "#009E73", "#D95F02",
+             "#4D4D4D", "#009E73", "#0072B2", "#4D4D4D", "#009E73", "#0072B2"),
   stringsAsFactors = FALSE
 )
 
@@ -70,16 +75,20 @@ order_by_arm <- function(df, arm_col, ref = NULL, levels = NULL) {
   out
 }
 
-# Default reference arm for a set of raw arm values: aCTLA-4 or any
-# anti-CTLA-4 synonym (case-insensitive, ignoring spaces, hyphens, underscores
-# and dots: aCTLA-4, anti-CTLA-4, CTLA4, ipi, ipilimumab), else the first arm
-# in natural order.
+# Default reference arm for a set of raw arm values: a control arm (control,
+# ctrl, placebo, vehicle, untreated), else aCTLA-4 or any anti-CTLA-4 synonym
+# (both case-insensitive, ignoring spaces, hyphens, underscores and dots:
+# aCTLA-4, anti-CTLA-4, CTLA4, ipi, ipilimumab), else the first arm in natural
+# order.
+CONTROL_SYNONYMS <- c("control", "ctrl", "placebo", "vehicle", "untreated")
 CTLA4_SYNONYMS <- c("actla4", "antictla4", "ctla4", "ipi", "ipilimumab")
 default_reference_arm <- function(v) {
   v <- unique(as.character(v)); v <- v[!is.na(v) & nzchar(v)]
   if (!length(v)) return(NULL)
-  if ("aCTLA-4" %in% v) return("aCTLA-4")
   key <- gsub("[[:space:]_.-]", "", tolower(v))
+  ctrl <- v[key %in% CONTROL_SYNONYMS]
+  if (length(ctrl)) return(natural_order(ctrl)[1])
+  if ("aCTLA-4" %in% v) return("aCTLA-4")
   hit <- v[key %in% CTLA4_SYNONYMS]
   if (length(hit)) return(natural_order(hit)[1])
   natural_order(v)[1]

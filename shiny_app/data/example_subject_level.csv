@@ -1,105 +1,100 @@
 "patient","treatment","week","marker_pos","cells_total"
-"subj_01","arm_A",0,188,2197
-"subj_01","arm_A",3,173,1627
-"subj_01","arm_A",6,213,1970
-"subj_02","arm_A",0,374,1806
-"subj_02","arm_A",3,549,2256
-"subj_02","arm_A",6,540,2119
-"subj_02","arm_A",9,423,1933
-"subj_02","arm_A",12,379,1859
-"subj_03","arm_A",0,210,1728
-"subj_03","arm_A",3,313,1789
-"subj_03","arm_A",6,296,1958
-"subj_03","arm_A",9,327,2082
-"subj_04","arm_A",0,208,1976
-"subj_04","arm_A",3,329,2237
-"subj_04","arm_A",6,229,1706
-"subj_04","arm_A",9,221,1704
-"subj_04","arm_A",12,170,1435
-"subj_05","arm_A",0,201,2147
-"subj_05","arm_A",3,214,1753
-"subj_05","arm_A",6,258,2273
-"subj_05","arm_A",9,237,2223
-"subj_05","arm_A",12,182,1757
-"subj_06","arm_A",0,199,1615
-"subj_06","arm_A",3,343,1974
-"subj_06","arm_A",6,264,1905
-"subj_06","arm_A",9,237,2159
-"subj_06","arm_A",12,192,1561
-"subj_07","arm_B",0,318,2046
-"subj_07","arm_B",3,458,1950
-"subj_07","arm_B",6,464,2397
-"subj_07","arm_B",9,471,2600
-"subj_07","arm_B",12,372,2102
-"subj_08","arm_B",0,139,1928
-"subj_08","arm_B",3,246,1858
-"subj_08","arm_B",6,203,2214
-"subj_08","arm_B",9,172,2029
-"subj_08","arm_B",12,116,1796
-"subj_09","arm_B",0,247,2057
-"subj_09","arm_B",3,388,1827
-"subj_09","arm_B",6,352,2388
-"subj_09","arm_B",9,282,2126
-"subj_10","arm_B",0,373,1745
-"subj_10","arm_B",3,780,2545
-"subj_10","arm_B",6,513,2013
-"subj_10","arm_B",9,427,1900
-"subj_10","arm_B",12,429,2089
-"subj_11","arm_B",0,254,2028
-"subj_11","arm_B",3,409,2178
-"subj_11","arm_B",6,304,1880
-"subj_11","arm_B",9,272,2092
-"subj_12","arm_B",0,282,1909
-"subj_12","arm_B",3,345,1685
-"subj_12","arm_B",6,276,1673
-"subj_12","arm_B",9,398,2400
-"subj_12","arm_B",12,263,1792
-"subj_13","arm_C",0,305,2462
-"subj_13","arm_C",3,457,1669
-"subj_13","arm_C",6,491,2345
-"subj_13","arm_C",9,441,2615
-"subj_14","arm_C",0,281,2033
-"subj_14","arm_C",3,592,2264
-"subj_14","arm_C",6,433,2139
-"subj_15","arm_C",0,224,2100
-"subj_15","arm_C",3,372,1865
-"subj_15","arm_C",6,197,1509
-"subj_15","arm_C",9,279,2301
-"subj_16","arm_C",0,195,1735
-"subj_16","arm_C",3,451,2282
-"subj_16","arm_C",6,405,2432
-"subj_16","arm_C",9,227,1966
-"subj_16","arm_C",12,226,2068
-"subj_17","arm_C",0,247,2084
-"subj_17","arm_C",3,460,1964
-"subj_17","arm_C",6,314,1680
-"subj_17","arm_C",9,347,2324
-"subj_18","arm_C",0,642,2595
-"subj_18","arm_C",3,886,2135
-"subj_18","arm_C",6,711,2024
-"subj_18","arm_C",9,676,2185
-"subj_18","arm_C",12,652,2239
-"subj_19","arm_D",0,231,1884
-"subj_19","arm_D",3,569,1922
-"subj_19","arm_D",6,523,1970
-"subj_20","arm_D",0,674,2353
-"subj_20","arm_D",3,1111,2080
-"subj_20","arm_D",6,1062,2024
-"subj_20","arm_D",9,1003,2467
-"subj_20","arm_D",12,552,1763
-"subj_21","arm_D",0,492,2495
-"subj_21","arm_D",3,858,1932
-"subj_21","arm_D",6,815,1893
-"subj_21","arm_D",9,637,2059
-"subj_21","arm_D",12,578,2313
-"subj_22","arm_D",0,234,1898
-"subj_22","arm_D",3,652,2110
-"subj_22","arm_D",6,574,1969
-"subj_23","arm_D",0,401,2145
-"subj_23","arm_D",3,921,2370
-"subj_23","arm_D",6,784,2053
-"subj_24","arm_D",0,306,1978
-"subj_24","arm_D",3,768,2062
-"subj_24","arm_D",6,703,2019
-"subj_24","arm_D",9,518,2145
-"subj_24","arm_D",12,362,1817
+"subj_01","Control",0,37,547
+"subj_01","Control",3,45,410
+"subj_01","Control",6,45,493
+"subj_02","Control",0,83,453
+"subj_02","Control",3,139,562
+"subj_02","Control",6,133,528
+"subj_02","Control",9,105,550
+"subj_02","Control",12,103,579
+"subj_03","Control",0,28,433
+"subj_03","Control",3,43,378
+"subj_03","Control",6,39,427
+"subj_03","Control",9,31,474
+"subj_04","Control",0,26,626
+"subj_04","Control",3,31,442
+"subj_04","Control",6,29,461
+"subj_04","Control",9,28,499
+"subj_04","Control",12,24,469
+"subj_05","Control",0,34,442
+"subj_05","Control",3,65,443
+"subj_05","Control",6,32,373
+"subj_05","Control",9,49,463
+"subj_05","Control",12,56,495
+"subj_06","Control",0,57,408
+"subj_06","Control",3,102,494
+"subj_06","Control",6,66,494
+"subj_07","Drug A",0,37,485
+"subj_07","Drug A",3,66,549
+"subj_07","Drug A",6,40,481
+"subj_07","Drug A",9,38,440
+"subj_08","Drug A",0,61,519
+"subj_08","Drug A",3,90,487
+"subj_08","Drug A",6,77,438
+"subj_09","Drug A",0,100,461
+"subj_09","Drug A",3,152,498
+"subj_09","Drug A",6,96,348
+"subj_09","Drug A",9,94,523
+"subj_09","Drug A",12,82,382
+"subj_10","Drug A",0,26,508
+"subj_10","Drug A",3,51,475
+"subj_10","Drug A",6,34,476
+"subj_10","Drug A",9,26,521
+"subj_11","Drug A",0,65,507
+"subj_11","Drug A",3,84,450
+"subj_11","Drug A",6,79,546
+"subj_11","Drug A",9,64,474
+"subj_12","Drug A",0,54,478
+"subj_12","Drug A",3,86,424
+"subj_12","Drug A",6,69,422
+"subj_12","Drug A",9,98,596
+"subj_12","Drug A",12,65,450
+"subj_13","Drug B",0,76,611
+"subj_13","Drug B",3,102,421
+"subj_13","Drug B",6,127,583
+"subj_13","Drug B",9,114,648
+"subj_14","Drug B",0,72,508
+"subj_14","Drug B",3,152,563
+"subj_14","Drug B",6,95,533
+"subj_15","Drug B",0,59,524
+"subj_15","Drug B",3,92,459
+"subj_15","Drug B",6,44,406
+"subj_15","Drug B",9,69,523
+"subj_16","Drug B",0,80,578
+"subj_16","Drug B",3,129,568
+"subj_16","Drug B",6,113,604
+"subj_16","Drug B",9,54,460
+"subj_16","Drug B",12,56,511
+"subj_17","Drug B",0,45,496
+"subj_17","Drug B",3,117,566
+"subj_17","Drug B",6,91,515
+"subj_18","Drug B",0,42,516
+"subj_18","Drug B",3,92,552
+"subj_18","Drug B",6,69,533
+"subj_19","Combination",0,57,505
+"subj_19","Combination",3,126,502
+"subj_19","Combination",6,108,418
+"subj_19","Combination",9,86,477
+"subj_20","Combination",0,64,380
+"subj_20","Combination",3,215,524
+"subj_20","Combination",6,163,432
+"subj_20","Combination",9,154,487
+"subj_20","Combination",12,159,592
+"subj_21","Combination",0,77,480
+"subj_21","Combination",3,175,479
+"subj_21","Combination",6,188,512
+"subj_21","Combination",9,141,533
+"subj_21","Combination",12,93,453
+"subj_22","Combination",0,77,492
+"subj_22","Combination",3,198,535
+"subj_22","Combination",6,182,589
+"subj_22","Combination",9,125,513
+"subj_22","Combination",12,111,552
+"subj_23","Combination",0,30,365
+"subj_23","Combination",3,108,455
+"subj_23","Combination",6,140,628
+"subj_24","Combination",0,71,473
+"subj_24","Combination",3,192,555
+"subj_24","Combination",6,167,532
+"subj_24","Combination",9,94,507
+"subj_24","Combination",12,97,624

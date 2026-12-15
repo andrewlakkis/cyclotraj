@@ -1,11 +1,16 @@
 # =============================================================================
 # Export and reproducibility: 'Download all' (sidebar) and the Export tab.
+# EXPORT_READY_JS is defined in mod_fit.R.
 # Definitions only.
 # =============================================================================
 
+# Sidebar 'Download all': shown only while a fit exists and the mapping is
+# valid (hidden with no file, an invalid mapping, a failed fit or a fit under
+# way); disabled while stale.
 mod_export_button <- function(id) {
-  shiny::downloadButton(shiny::NS(id, "dl_all"), "Download all (ZIP)",
-                        class = "btn-outline-primary btn-sm w-100", icon = shiny::icon("file-zipper"))
+  shiny::conditionalPanel(EXPORT_READY_JS,
+    shiny::downloadButton(shiny::NS(id, "dl_all"), "Download all (ZIP)",
+                          class = "btn-outline-primary btn-sm w-100", icon = shiny::icon("file-zipper")))
 }
 
 mod_export_ui <- function(id) {
@@ -63,16 +68,20 @@ mod_export_server <- function(id, fit, rule, settings) {
           "Show all"))
     })
 
-    # Disable every download (Export tab and sidebar) while the fit is stale.
+    # Disable every download (Export tab and sidebar) while the fit is stale,
+    # or while the column mapping is invalid (the settings would not match).
     dl_ids <- c("dl_all", "dl_zip", "dl_xlsx", "dl_repro", "dl_methods", "dl_methods_tex")
-    downloads_disabled <- shiny::reactive(isTRUE(fit$stale()))
+    mapping_bad <- shiny::reactive(!is.null(fit$mapping_ok) && !isTRUE(fit$mapping_ok()))
+    downloads_disabled <- shiny::reactive(isTRUE(fit$stale()) || mapping_bad())
     shiny::observe({
       session$sendCustomMessage("cyclotraj-dl-toggle",
-        list(ids = session$ns(dl_ids), disabled = downloads_disabled()))
+        list(ids = session$ns(dl_ids), disabled = downloads_disabled(),
+             title = if (mapping_bad()) "Fix the column mapping to enable downloads." else NULL))
     })
-    # Server-side guard as well, in case a stale link is followed anyway.
+    # Server-side guard as well, in case a disabled link is followed anyway.
     not_stale <- function() shiny::validate(shiny::need(!downloads_disabled(),
-      "Settings changed since the last fit: press Refit before exporting."))
+      if (mapping_bad()) "Fix the column mapping before exporting."
+      else "Settings changed since the last fit: press Refit before exporting."))
     output$repro <- shiny::renderText(reproduce_script(settings(), rule()))
 
     zip_handler <- function() shiny::downloadHandler(

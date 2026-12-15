@@ -190,10 +190,15 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
       plot_omnibus_heatmap(res(), hm_model(), "int", rule(), dark()))
     shiny::observe(set_plot_height(session, "heatmap",
       heatmap_plot_height(length(res()$trajectories))))
+    # Drawn only at the height set above (plot_size_guard(), plots.R; in the
+    # cache key because bindCache() isolates the plot body), so it never snaps.
     output$heatmap <- shiny::renderPlot(heatmap_plot(), res = 100,
       alt = shiny::reactive(plot_alt_text("heatmap", res(), rule = rule(),
                                           model = hm_model(), test = "int"))) |>
-      shiny::bindCache(fit$key(), hm_model(), rule(), dark(), sizePolicy = exact_plot_size)
+      shiny::bindCache(fit$key(), hm_model(), rule(), dark(),
+                       plot_size_guard(session, "heatmap",
+                                       heatmap_plot_height(length(res()$trajectories))),
+                       sizePolicy = exact_plot_size)
     # Like the Export downloads, the heatmap PNG is disabled while the fit is stale.
     shiny::observe(session$sendCustomMessage("cyclotraj-dl-toggle",
       list(ids = session$ns("dl_heatmap"), disabled = isTRUE(fit$stale()))))

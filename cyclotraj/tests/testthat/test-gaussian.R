@@ -114,7 +114,7 @@ test_that("the default random-effects string is unchanged for both families", {
                    "(1 | clone_id) + (1 | patient_id)")
   expect_identical(attr(gfit("did"), "cyclotraj_re"),
                    "(1 | clone_id) + (1 | patient_id)")
-  db <- prepare_clone_data(read_example_data(), treatment_ref = "arm_A")
+  db <- prepare_clone_data(read_example_data(), treatment_ref = "Control")
   mb <- suppressWarnings(suppressMessages(
     fit_continuous(db[db$trajectory == "Traj 2", ])))
   expect_identical(attr(mb, "cyclotraj_re"), "(1 | clone_id) + (1 | patient_id)")

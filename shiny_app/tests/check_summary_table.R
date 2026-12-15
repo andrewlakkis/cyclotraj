@@ -34,11 +34,11 @@ for (rule in c("holm", "raw")) {
 }
 st <- summary_table(res, "holm")
 cols <- cols_of(summary_reactable(st))
-b <- bold_rows(cols[["p__arm_B"]])
+b <- bold_rows(cols[["p__Drug A"]])
 ok(!any(c("Traj 3", "Traj 5") %in% st$trajectory[b]) && "Traj 4" %in% st$trajectory[b],
-   "arm_B: 0.84 (Traj 3) and 0.088 (Traj 5) plain, Traj 4 (< 0.001) bold")
-ok(!identical(bold_rows(cols[["p__arm_B"]]), bold_rows(cols[["p__arm_D"]])),
-   "arm_B and arm_D columns no longer share one highlight pattern")
+   "Drug A: 0.84 (Traj 3) and 0.088 (Traj 5) plain, Traj 4 (< 0.001) bold")
+ok(!identical(bold_rows(cols[["p__Drug A"]]), bold_rows(cols[["p__Combination"]])),
+   "Drug A and Combination columns no longer share one highlight pattern")
 # The factory binds its vector at call time, even when built in a loop.
 fns <- list(); for (v in list(c(0.01, 0.5), c(0.5, 0.01))) fns[[length(fns) + 1]] <- p_sig_style_fn(v)
 ok(length(fns[[1]](NA, 1)) > 0 && length(fns[[1]](NA, 2)) == 0 &&
@@ -77,9 +77,9 @@ for (rule in c("holm", "raw")) {
   }
 }
 t5 <- hc <- heatmap_df(res, "continuous", "int", "holm")
-t5 <- t5[t5$trajectory == "Traj 5" & t5$treatment == "arm_B", ]
+t5 <- t5[t5$trajectory == "Traj 5" & t5$treatment == "Drug A", ]
 ok(!t5$sig && !grepl("0.044", t5$lab, fixed = TRUE) && grepl("P (Holm) = 0.088", t5$lab, fixed = TRUE),
-   "Traj 5 x arm_B prints P (Holm) = 0.088, unmarked (was raw 0.044 with no star)")
+   "Traj 5 x Drug A prints P (Holm) = 0.088, unmarked (was raw 0.044 with no star)")
 ok(grepl("1-df Wald", plot_alt_text("heatmap", res, rule = "holm", model = "did", test = "int")),
    "heatmap alt text names the test the tiles show")
 

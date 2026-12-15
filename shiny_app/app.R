@@ -29,11 +29,19 @@ if (FALSE) library(lmerTest)
 options(shiny.maxRequestSize = 100 * 1024^2)
 
 ## ---- make the cyclotraj package available (never modified from here) -------
-## An installed cyclotraj is used when present; otherwise the package source in
-## ../cyclotraj (this repository) is loaded with pkgload, so the app runs from a
-## fresh clone without installing the package first.
+## An installed cyclotraj is used when present and not older than the package
+## source in ../cyclotraj (this repository); otherwise that source is loaded
+## with pkgload, so the app runs from a fresh clone without installing the
+## package first and never uses a stale install from an earlier version.
+src_version <- tryCatch(
+  package_version(read.dcf(file.path("..", "cyclotraj", "DESCRIPTION"), "Version")[1, 1]),
+  error = function(e) NULL)
+## (system.file / packageVersion read the install without loading it)
+installed_ok <- nzchar(system.file(package = "cyclotraj")) &&
+  (is.null(src_version) || !requireNamespace("pkgload", quietly = TRUE) ||
+     utils::packageVersion("cyclotraj") >= src_version)
 if (!isNamespaceLoaded("cyclotraj")) {
-  if (requireNamespace("cyclotraj", quietly = TRUE)) {
+  if (installed_ok) {
     suppressMessages(loadNamespace("cyclotraj"))
   } else if (dir.exists(file.path("..", "cyclotraj")) &&
              requireNamespace("pkgload", quietly = TRUE)) {
@@ -95,7 +103,8 @@ ui <- page_navbar(
       tags$script(src = "loading.js"),
       tags$script(src = "idle.js"),
       tags$script(src = "plot_size.js"),
-      tags$script(src = "overview.js")),
+      tags$script(src = "overview.js"),
+      tags$script(src = "nav_scroll.js")),
     # Spinners on outputs that are computing, plus a page overlay until the
     # first results arrive (www/loading.js removes it).
     useBusyIndicators(spinners = TRUE, pulse = TRUE),
@@ -105,19 +114,20 @@ ui <- page_navbar(
 
   sidebar = sidebar(
     width = 320, title = "Data and settings",
-    # Data, Transform, References, Random effects and Inference sections
-    # (including the top-level `sig_rule` input) live in mod_data_ui().
+    # Data, Trajectories, Transform, Reference arm and week and Random effects
+    # sections, then the top-level `sig_rule` input, live in mod_data_ui().
     mod_data_ui("data"),
-    hr(),
+    hr(class = "my-0"),
     mod_fit_ui("fit"),
     mod_export_button("export")),
 
-  # Tab order: Overview, Summary figure, Explore, Across, Summary, Data, Export, About.
+  # Tab order: Overview, Summary table, Summary figure, Explore, Across, Data,
+  # Export, About (tests/boot_check.sh checks it).
   mod_overview_ui("overview"),
+  mod_summary_ui("summary"),
   mod_figure3_ui("figure3"),
   mod_explore_ui("explore"),
   mod_across_ui("across"),
-  mod_summary_ui("summary"),
   mod_datatab_ui("datatab"),
   mod_export_ui("export"),
   nav_panel("About", icon = fa("circle-info"), value = "about",

@@ -13,7 +13,7 @@ tmp <- tempfile("wp2_"); dir.create(tmp)
 
 ex <- load_example_fit("shiny_app/data/example_fit.rds")
 res <- ex$analysis
-REF <- "arm_A"
+REF <- "Control"
 example_settings <- list(source = "example", data_file = "example_trajectories.csv",
   cols = DEFAULT_COLS, structure = "nested", treatment_ref = REF, ref_week = "0",
   trajectory_exclude = "Other", trajectories = NULL, drop_patient = FALSE, guard = NULL)
@@ -40,7 +40,7 @@ pk <- vapply(split(obs, obs$trajectory), function(o) o$timepoint_num[which.max(o
 ok(all(hd$peak_week == pk[as.character(hd$trajectory)]), "header peak week is the week of the highest pooled mean")
 ok(identical(hd$n_units, as.integer(table(res$data$trajectory[res$data$timepoint_num == 0])[hd$trajectory])),
    "header clone counts match the data")
-p3b <- plot_figure3(res, "raw", arms = "arm_D", log_y = FALSE)
+p3b <- plot_figure3(res, "raw", arms = "Combination", log_y = FALSE)
 save_figure3(p3b, file.path(tmp, "fig3b.png"), 6, 1, "png")
 ok(TRUE, "Figure 3 arm subset + linear y renders")
 
@@ -48,9 +48,9 @@ ok(TRUE, "Figure 3 arm subset + linear y renders")
 st <- summary_table(res, "holm")
 ok(nrow(st) == 6, "summary table has 6 rows")
 tg <- agreement_tags(res$effects, "holm")
-tg <- tg[tg$arm == "arm_D", ]
-ok(identical(st$tag__arm_D, tg$tag[match(st$trajectory, tg$trajectory)]),
-   "summary arm_D tag column matches agreement_tags")
+tg <- tg[tg$arm == "Combination", ]
+ok(identical(st$tag__Combination, tg$tag[match(st$trajectory, tg$trajectory)]),
+   "summary Combination tag column matches agreement_tags")
 d0 <- res$data[res$data$timepoint_num == 0, ]
 ok(identical(st$clones_total, as.integer(table(d0$trajectory)[st$trajectory])), "summary clone totals match the data")
 ok(identical(st$clones_ref, as.integer(table(d0$trajectory[d0$treatment == REF])[st$trajectory])),
@@ -79,8 +79,8 @@ ok(isTRUE(nested_one_to_one(prepare_for_app(subj, modifyList(SUBJECT_DEMO_COLS, 
                                             "nested", REF, character(0)))),
    "1:1 clone/patient nesting detected")
 ok(!nested_one_to_one(prep_default), "nested example data is not 1:1")
-ok(all(grepl("^subj_[0-9]+$", subj$patient)) && all(grepl("^arm_[A-D]$", subj$treatment)),
-   "subject example uses synthetic subj_/arm_ identifiers only")
+ok(all(grepl("^subj_[0-9]+$", subj$patient)) && all(subj$treatment %in% c("Control", "Drug A", "Drug B", "Combination")),
+   "subject example uses synthetic subj_ identifiers and the generic arm names only")
 pct <- subj; pct$marker_pos <- round(100 * pct$marker_pos / pct$cells_total, 1); pct$cells_total <- 100
 ok(identical(percentage_guard(pct$marker_pos, pct$cells_total), PERCENT_GUARD_MSG), "percentage guard fires")
 ok(is.null(percentage_guard(subj$marker_pos, subj$cells_total)), "percentage guard silent on counts")
@@ -159,7 +159,7 @@ shiny::testServer(app, {
     v <- tryCatch({ output[[o]]; TRUE }, error = function(e) conditionMessage(e))
     ok(isTRUE(v), sprintf("example: output %s renders (%s)", o, if (isTRUE(v)) "ok" else v))
   }
-  session$setInputs(`figure3-log_y` = FALSE, `figure3-arms` = c("arm_D", "arm_B"))
+  session$setInputs(`figure3-log_y` = FALSE, `figure3-arms` = c("Combination", "Drug A"))
   ok(isTRUE(tryCatch({ output[["figure3-plot"]]; TRUE }, error = function(e) FALSE)), "Figure 3 toggles render")
   zp <- output[["export-dl_all"]]
   ok(is.character(zp) && file.exists(zp) && file.size(zp) > 1000, "Download all writes a non-empty ZIP")
@@ -184,7 +184,7 @@ shiny::testServer(app, {
   ok(grepl("Subjects", output[["datatab-validation"]]$html) &&
      !grepl("Series|Units", output[["datatab-validation"]]$html),
      "validation card counts subjects only (no 'Series' or 'Units' item)")
-  ok(grepl("subject only", output[["fit-status"]]$html), "sidebar status labels the subject-only random intercept")
+  ok(grepl("subject intercept only", output[["fit-status"]]$html), "sidebar status labels the subject-only random intercept")
   ok(grepl("Explore results", output[["overview-cta"]]$html), "demo: Overview CTA reads Explore results after the fit")
 
   ## percentage upload fires the guard in the validation panel

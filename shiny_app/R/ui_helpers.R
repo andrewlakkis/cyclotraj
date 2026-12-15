@@ -21,7 +21,55 @@ failed_notice <- function(res) {
 # rests on a non-converged model (tag_unconverged()) is drawn as an outline
 # with a warning tooltip, so it does not read as a settled result; chips
 # decided by a converged model stay solid.
-verdict_chips <- function(tags, ref, rule, converged = TRUE, bad_models = NULL) {
+# Each chip is a short plain-words phrase relative to the reference, e.g.
+# "Drug A: lower slope than Control (slope model only)" or "Combination: gains
+# on Control by week 6 (DiD only)"; `eff` (the
+# trajectory's effects_vs_ref() rows) supplies that week, the first one where
+# the DiD effect is significant. When both models find a difference but in
+# opposite directions (a transient spike on a falling slope), the chip says so.
+# Returns list(text, icon, tip); the tooltip spells out both readings.
+verdict_info <- function(arm, tag, direction, eff = NULL, rule = "holm", ref = NULL) {
+  up <- !identical(direction, "down")
+  # DiD: direction of the significant weeks, and the first such week
+  d_up <- up; wk <- NA_real_
+  if (tag %in% c("both", "DiD only") && !is.null(eff) && nrow(eff)) {
+    e <- apply_rule(eff, rule)
+    e <- e[e$arm == arm & e$model == "did" & e$sig & !is.na(e$time), , drop = FALSE]
+    if (nrow(e)) {
+      d_up <- sum(e$log_or) >= 0
+      e <- e[(e$log_or > 0) == d_up, , drop = FALSE]
+      if (nrow(e)) wk <- min(e$time)
+    }
+  }
+  by_wk <- if (is.na(wk)) "" else paste(" by week", format(wk))
+  # Worded relative to the reference arm, never as absolute motion: an arm with
+  # a "lower slope" may still rise (just more slowly than the reference).
+  r <- if (is.null(ref)) "the reference" else arm_label(ref)
+  slope_txt <- function(u) sprintf("%s slope than %s", if (u) "higher" else "lower", r)
+  did_txt <- function(u) sprintf("%s %s%s", if (u) "gains on" else "falls behind", r, by_wk)
+  slope_s <- sprintf("over time it %s than %s.", if (up) "rises faster (or falls more slowly)"
+                     else "falls faster (or rises more slowly)", r)
+  did_s <- sprintf("since the reference week it changed %s than %s.",
+                   if (d_up) "more upward (or less downward)" else "more downward (or less upward)", r)
+  cap1 <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
+  slope_tip <- cap1(slope_s); did_tip <- cap1(did_s)
+  a <- arm_label(arm)
+  if (identical(tag, "DiD only"))
+    return(list(text = sprintf("%s: %s (DiD only)", a, did_txt(d_up)),
+                icon = if (d_up) "arrow-up" else "arrow-down", tip = did_tip))
+  if (identical(tag, "both") && d_up != up)
+    return(list(text = sprintf("%s: %s (slope model) but %s (DiD)", a, slope_txt(up), did_txt(d_up)),
+                icon = "arrows-up-down",
+                tip = paste("Slope model:", slope_s, "DiD model:", did_s,
+                            "Opposite directions point to non-linear dynamics.")))
+  list(text = sprintf("%s: %s (%s)", a, slope_txt(up),
+                      if (identical(tag, "both")) "both models" else "slope model only"),
+       icon = if (up) "arrow-up" else "arrow-down", tip = slope_tip)
+}
+verdict_phrase <- function(arm, tag, direction, eff = NULL, rule = "holm")
+  verdict_info(arm, tag, direction, eff, rule)$text
+
+verdict_chips <- function(tags, ref, rule, converged = TRUE, bad_models = NULL, eff = NULL) {
   if (is.null(bad_models)) bad_models <- if (isTRUE(converged)) character(0) else c("continuous", "did")
   unconv <- length(bad_models) > 0
   conv_txt <- if (unconv) sprintf("; %s fit not converged",
@@ -43,15 +91,15 @@ verdict_chips <- function(tags, ref, rule, converged = TRUE, bad_models = NULL) 
   chips <- lapply(seq_len(nrow(tags)), function(i) {
     a <- tags$arm[i]
     bad <- tag_unconverged(tags$tag[i], bad_models)
-    shiny::span(class = paste("badge rounded-pill me-1 mb-1", if (bad) "chip-unconverged"),
+    v <- verdict_info(a, tags$tag[i], tags$direction[i], eff, rule, ref)
+    shiny::span(class = paste("badge rounded-pill me-1 mb-1 text-wrap text-start",
+                              if (bad) "chip-unconverged"),
       style = if (bad)
         sprintf("background:transparent;color:var(--bs-body-color);border:2px dashed %s;font-size:0.85rem;", pal[[a]])
       else sprintf("background:%s;color:#fff;font-size:0.85rem;", pal[[a]]),
-      title = if (bad) "Fit not converged: interpret with caution" else NULL,
-      arm_label(a), ": ", tags$tag[i], " ",
-      fontawesome::fa(if (identical(tags$direction[i], "down")) "arrow-down" else "arrow-up",
-                      fill = if (bad) "currentColor" else "#fff", a11y = "sem",
-                      title = if (identical(tags$direction[i], "down")) "lower" else "higher"))
+      title = if (bad) paste("Fit not converged: interpret with caution.", v$tip) else v$tip,
+      fontawesome::fa(v$icon, fill = if (bad) "currentColor" else "#fff", a11y = "deco"), " ",
+      v$text)
   })
   shiny::tagList(
     shiny::tags$b(sprintf("Differs from %s (", arm_label(ref)),
@@ -96,15 +144,18 @@ trajectory_badges <- function(dg) {
   shiny::div(class = "d-flex flex-wrap gap-1 mt-1", b)
 }
 
-# Badge shown when any fit of the trajectory has a near-zero patient variance:
-# a short label, with the full note in an info tooltip.
+# Note shown when any fit of the trajectory has a near-zero patient variance:
+# a neutral info badge (not a warning: with few subjects per arm this is
+# expected), with the full note in an info tooltip. The subtle info classes
+# follow the light/dark theme.
 patient_re_badge <- function(dg) {
   if (is.null(dg) || !nrow(dg)) return(NULL)
   if (!any(dg$singular %in% TRUE | dg$patient_sd_zero %in% TRUE)) return(NULL)
-  shiny::span(class = "badge text-bg-warning text-wrap text-start",
+  shiny::span(class = paste("badge bg-info-subtle text-info-emphasis border border-info-subtle",
+                            "text-wrap text-start subject-variance-note"),
               style = "font-size:0.8rem;font-weight:500;",
-              fontawesome::fa("triangle-exclamation", a11y = "deco"),
-              " Subject variance about 0 (see Diagnostics)", info_tip(PATIENT_RE_NOTE))
+              "Subject variance about 0, expected with few subjects per arm",
+              info_tip(PATIENT_RE_NOTE))
 }
 
 # Info icon with a one-sentence tooltip; keyboard focusable, labelled for
@@ -119,9 +170,9 @@ info_tip <- function(text, placement = "auto") {
 # Label text followed by an info icon (for input labels and tab titles).
 label_tip <- function(label, text) shiny::tagList(label, info_tip(text))
 
-# Collapsed "How to read this" card.
+# "How to read this" card, open by default (the panels are short).
 how_to_read <- function(...) {
-  bslib::accordion(open = FALSE, class = "how-to-read mb-2",
+  bslib::accordion(open = TRUE, class = "how-to-read mb-2",
     bslib::accordion_panel("How to read this", icon = fontawesome::fa("book-open", a11y = "deco"),
                            value = "how", ...))
 }
@@ -157,20 +208,26 @@ about_panel <- function() {
     shiny::h4("About cyclotraj"),
     shiny::p(shiny::tags$b("cyclotraj"), "tests whether treatment groups differ in the",
       "longitudinal dynamics of tracked units. Its input is any long-format table with",
-      "counts out of a sample total, measured on units within subjects at repeated",
-      "timepoints and compared across groups. The app calls each tracked item a unit",
-      "and the individual who carries it a subject: T-cell clones within patients during",
-      "cancer immunotherapy (the motivating application) or mice within patient-derived",
-      "xenograft models; flow cytometry proportions or other counts tracked over time fit",
-      "the same framework. The bundled example data are synthetic."),
+      "counts out of a sample total (or a continuous measurement), measured on units",
+      "within subjects at repeated timepoints and compared across groups. The app calls",
+      "each tracked item a unit and the individual who carries it a subject:",
+      "T-cell clones within patients during cancer immunotherapy",
+      "(the motivating application) or mice within patient-derived xenograft models;",
+      "flow cytometry proportions or",
+      "other counts tracked over time fit the same framework. A trajectory is a group of",
+      "units with a similar shape over time, for example from clustering; without a",
+      "trajectory column the whole dataset is one group. The bundled example data are",
+      "synthetic, with generic arm names."),
     shiny::h5("Models"),
-    shiny::p("Within each trajectory (or the whole dataset when there is no trajectory",
-      "column) the app fits two binomial generalized linear mixed models with a logit",
-      "link (or linear mixed models for continuous outcomes). The response is the count out of the sample total, so samples sequenced",
-      "more deeply carry more weight."),
+    shiny::p("Within each trajectory the app fits two binomial generalized linear mixed",
+      "models with a logit link (or linear mixed models for continuous outcomes). The",
+      "response is the count out of the sample total, so samples sequenced more deeply",
+      "carry more weight. The reference arm and reference week are set in the sidebar;",
+      "after a settings change, press Refit."),
     shiny::p(shiny::tags$b("Random effects."), "With units nested in subjects, each model",
       "has random intercepts for unit and for subject; with one series per subject, only a",
-      "subject intercept is fitted."),
+      "subject intercept is fitted. A sidebar switch refits without the subject intercept",
+      "as a sensitivity check."),
     shiny::p(shiny::tags$b("Continuous-time model:"), "time is numeric; the treatment by",
       "time interaction is each arm's odds ratio per week relative to the reference arm."),
     shiny::p(shiny::tags$b("Difference-in-differences (DiD) model:"), "time is a factor; the",
@@ -179,8 +236,8 @@ about_panel <- function() {
     shiny::p(shiny::tags$b("Reading the two together."), "Agreement between the models",
       "indicates a steady trend; a difference found by only one model points to",
       "non-linear dynamics, such as a transient spike (difference-in-differences only)",
-      "or a gradual drift that no single week shows (slope only). The tags both, slope",
-      "only and DiD only record this."),
+      "or a gradual drift that no single week shows (slope only). The Summary table's",
+      "Tag column (both, slope only, DiD only) and the Explore result labels record this."),
     shiny::h5("Inference"),
     shiny::p("Effects versus the reference arm are the interaction coefficients, with Wald",
       "z tests and unadjusted 95% confidence intervals. By default significance uses",
@@ -197,19 +254,21 @@ about_panel <- function() {
     shiny::h5("Continuous outcomes"),
     shiny::p("Choosing 'Continuous measurement (Gaussian)' as the outcome type (or the",
       "synthetic continuous example) fits the same two models as linear mixed models,",
-      "fitted by REML with Satterthwaite degrees of freedom; on the log scale, effects are",
-      "ratios of geometric means. Optional uncorrelated random slopes for unit and subject",
-      "and a subject-level random treatment-by-time term can be added in the sidebar.",
-      "The Summary figure and the percentage guard apply to counts only and are hidden."),
+      "fitted by REML with Satterthwaite degrees of freedom (t and F tests). On the log",
+      "scale, effects are ratios of geometric means; without the transform they are",
+      "differences. Optional uncorrelated random slopes for unit and subject and a",
+      "subject-level random treatment-by-time term can be added in the sidebar. The",
+      "Summary figure shows effects on the same scale; the percentage guard applies to",
+      "counts only."),
     shiny::h5("Limitations"),
     shiny::p("Treatment is assigned per subject and there are few subjects per arm (3 to 7",
       "in the example). The subject variance is often estimated at or near 0 in such",
-      "designs (check the Diagnostics tab), so Wald inference on the treatment by time terms may be",
-      "anti-conservative; a cluster-robust or small-sample correction has not been",
-      "applied. Trajectories are formed by clustering the same data that are then",
-      "tested, which can overstate differences between groups. Counts must be cell counts",
-      "out of a total: percentages entered as counts misstate precision, and the app",
-      "warns when the data look like percentages."),
+      "designs (see Explore, Diagnostics), so Wald inference on the treatment by time",
+      "terms may be anti-conservative; a cluster-robust or small-sample correction has",
+      "not been applied. When trajectories are formed by clustering the same data that",
+      "are then tested, differences between groups can be overstated. Counts must be raw",
+      "counts out of a total: percentages entered as counts misstate precision, and the",
+      "app warns when the data look like percentages."),
     shiny::p(class = "text-muted small", "Built on lme4, emmeans and car. Part of the",
       "cyclotraj R package and reproducible analysis pipeline."))
 }

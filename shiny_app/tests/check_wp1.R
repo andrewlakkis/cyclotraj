@@ -24,7 +24,7 @@ ok(all(names(arm_palette(c("aPD1", "X"))) == c("aPD1", "X")), "arm_palette keyed
 ## ---- fitting ---------------------------------------------------------------------
 raw <- read_example_data()
 REF <- default_reference_arm(raw$treatment)
-ok(identical(REF, "arm_A"), "default reference arm of the synthetic example is arm_A")
+ok(identical(REF, "Control"), "default reference arm of the synthetic example is Control")
 prep <- prepare_clone_data(raw, treatment_ref = REF)
 res <- safe_run_analysis(prep, FALSE)
 ok(length(res$trajectories) == 6 && nrow(res$failed) == 0, "6 trajectories, 0 failed")
@@ -45,8 +45,8 @@ ok(all(abs(eff$or - exp(eff$log_or)) < 1e-10) && all(eff$lo <= eff$or & eff$or <
    "odds ratios are exp(log OR) and lie inside their 95% CI")
 ## simulation truths of the synthetic generator (data-raw/make_example_data.R)
 ok(!any(eff$p_holm[eff$trajectory == "Traj 2"] < 0.05), "Traj 2 (simulated null) has no Holm-significant effect")
-ok(any(eff$trajectory == "Traj 3" & eff$arm == "arm_D" & eff$model == "did" & eff$time == 3 &
-       eff$p_holm < 0.05), "Traj 3 arm_D week 3 spike is Holm-significant in the DiD model")
+ok(any(eff$trajectory == "Traj 3" & eff$arm == "Combination" & eff$model == "did" & eff$time == 3 &
+       eff$p_holm < 0.05), "Traj 3 Combination week 3 spike is Holm-significant in the DiD model")
 ok(all(table(eff$trajectory, eff$model)[, "slope"] == 3) &&
    all(table(eff$trajectory, eff$model)[, "did"] == 9), "families of 3 and 9")
 
@@ -81,9 +81,9 @@ ok(is.logical(dg$singular) && !anyNA(dg$singular) && all(dg$patient_sd_zero == (
    "fix_diagnostics: singular flags logical, patient_sd_zero consistent with sd_patient")
 
 sv <- slopes_vs_ref(res$trajectories[["Traj 4"]], REF)
-eB <- eff$log_or[eff$trajectory == "Traj 4" & eff$arm == "arm_B" & eff$model == "slope"]
+eB <- eff$log_or[eff$trajectory == "Traj 4" & eff$arm == "Drug A" & eff$model == "slope"]
 ok(sum(sv$vs_reference) == 3 && all(sv$p_tukey >= 0 & sv$p_tukey <= 1) &&
-   abs(sv$estimate[sv$arm == "arm_B" & sv$vs_reference] - eB) < 1e-6,
+   abs(sv$estimate[sv$arm == "Drug A" & sv$vs_reference] - eB) < 1e-6,
    "slopes_vs_ref reoriented: arm minus reference equals the interaction coefficient")
 ok(nrow(did_vs_ref(res$trajectories[["Traj 1"]], REF)) == 9, "did_vs_ref 9 estimands")
 
@@ -113,7 +113,7 @@ app <- shiny::shinyAppDir("shiny_app")
 shiny::testServer(app, {
   session$flushReact()
   a <- analysis()
-  ok(levels(a$data$treatment)[1] == REF, "testServer: reference is arm_A on cold start")
+  ok(levels(a$data$treatment)[1] == REF, "testServer: reference is Control on cold start")
   ok(fit_count() <= 1, sprintf("testServer: fits on cold start = %d (<= 1)", fit_count()))
   session$setInputs(`explore-traj` = "Traj 1")
   outs <- c("explore-traj_ui", "explore-verdict", "explore-badge", "explore-failed",
@@ -186,6 +186,8 @@ shiny::testServer(app, {
   ok(identical(names(r_up$trajectories), "all") && fit_count() == n1 + 1,
      "upload: a complete mapping fits automatically, once")
   ok(identical(fit$refit(), ""), "Refit hidden: upload auto-fitted and up to date")
+  ok(identical(output[["fit-exportable"]], "yes") && identical(export$downloads_disabled(), FALSE),
+     "upload fitted: Download all shown and enabled")
   ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["summary-heatmap"]]; TRUE },
                      error = function(e) FALSE)), "upload outputs render")
   ## duplicate mapping is a blocking, plain-language error
@@ -193,6 +195,8 @@ shiny::testServer(app, {
   e <- tryCatch(data$prepared(), error = function(e) conditionMessage(e))
   ok(is.character(e) && grepl("more than one field", e), "duplicate mapping blocked with a message")
   ok(identical(fit$refit(), ""), "Refit hidden: invalid column mapping")
+  ok(identical(output[["fit-exportable"]], "no") && isTRUE(export$downloads_disabled()),
+     "invalid mapping after a fit: Download all hidden, downloads disabled")
   ## patient-level data: clone '(none)'
   session$setInputs(`data-c_total` = "total", `data-c_clone` = "(none)")
   ok(isTRUE(data$no_clone()) && isTRUE(data$drop_patient()), "clone (none) drops the clone level")
@@ -209,7 +213,7 @@ shiny::testServer(app, {
   session$flushReact()
   invisible(analysis())
   # the first values the browser sends for the renderUI controls
-  session$setInputs(`data-ref` = "arm_A", `data-ref_week` = "0",
+  session$setInputs(`data-ref` = "Control", `data-ref_week` = "0",
                     `data-traj_exclude` = NULL, `data-traj_keep` = NULL)
   session$setInputs(`data-source` = "upload")
   ok(!any(grepl("settings reset", toasts)),

@@ -54,8 +54,12 @@ mod_data_ui <- function(id) {
             `data-ns-prefix` = "", "The last fit failed.")),
         bslib::input_task_button(ns("fit"), "Refit", icon = fontawesome::fa("rotate", a11y = "deco"),
                                  label_busy = "Fitting...", class = "w-100")))),
-    bslib::accordion(id = ns("sb_acc"), multiple = TRUE,
-      open = c("data", "traj", "refs", "inference"),
+    # Only Data opens by default, so the significance rule, the status block
+    # and Download all stay above the fold (about 1290 x 800).
+    # bslib marks every panel nested in an open section as open too, which
+    # would open Column mapping inside Data: close_nested_panel() undoes that.
+    close_nested_panel("colmap", bslib::accordion(id = ns("sb_acc"), multiple = TRUE,
+      open = "data",
       class = "sidebar-sections",
       bslib::accordion_panel("Data", value = "data",
         icon = fontawesome::fa("database", a11y = "deco"),
@@ -63,44 +67,48 @@ mod_data_ui <- function(id) {
         shiny::conditionalPanel(sprintf("input['%s'] == 'subject_demo'", ns("source")),
           shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
             fontawesome::fa("flask", a11y = "deco"),
-            " Synthetic: 4 arms, 6 subjects each, one series per subject.")),
+            " Synthetic data, not real subjects.",
+            info_tip("Synthetic: 4 arms, 6 subjects each, one series per subject."))),
         # The bundled examples have a fixed structure (units nested in
         # subjects), so the choice is offered only for uploads.
         shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
-          shiny::radioButtons(ns("structure"), label_tip("Data structure", TIPS$structure),
-                              STRUCTURE_CHOICES, selected = "nested")),
+          # Compact native selects (not radios), so the upload form and the
+          # significance rule fit a 768 px high screen.
+          shiny::selectInput(ns("structure"), label_tip("Data structure", TIPS$structure),
+                             STRUCTURE_CHOICES, selected = "nested", width = "100%",
+                             selectize = FALSE)),
         shiny::uiOutput(ns("example_note")),
         shiny::uiOutput(ns("one_to_one")),
         shiny::conditionalPanel(sprintf("input['%s'] == 'upload'", ns("source")),
-          shiny::radioButtons(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
-                              selected = "binomial"),
+          shiny::selectInput(ns("outcome_type"), "Outcome type", OUTCOME_TYPES,
+                             selected = "binomial", width = "100%", selectize = FALSE),
           shiny::fileInput(ns("file"), "Long-format data file", accept = UPLOAD_ACCEPT),
           shiny::helpText(class = "text-muted small", paste0(UPLOAD_FORMATS, ".")),
-          bslib::accordion(id = ns("map_acc"), open = FALSE,
+          # Shown once a file is loaded (empty before).
+          show_if(HAS_DATA_JS, bslib::accordion(id = ns("map_acc"), open = FALSE,
             bslib::accordion_panel("Column mapping", value = "colmap",
               icon = fontawesome::fa("table-columns", a11y = "deco"),
               shiny::helpText(class = "small", "Pick the column for each field."),
               shiny::uiOutput(ns("colmap_ui")),
-              shiny::uiOutput(ns("colmap_msg"))))),
+              shiny::uiOutput(ns("colmap_msg")))))),
         shiny::uiOutput(ns("guard"))),
       # Which trajectories are fitted: its own section, right after the data.
-      bslib::accordion_panel("Trajectories", value = "traj",
+      # Hidden while Upload has no file (nothing to list yet).
+      show_if(HAS_DATA_JS, bslib::accordion_panel("Trajectories", value = "traj",
         icon = fontawesome::fa("filter", a11y = "deco"),
-        shiny::uiOutput(ns("traj_ui"))),
-      bslib::accordion_panel("Transform", value = "transform",
+        shiny::uiOutput(ns("traj_ui")))),
+      # Continuous outcomes only: count data have no transform.
+      show_if(gauss_js, bslib::accordion_panel("Transform", value = "transform",
         icon = fontawesome::fa("wand-magic-sparkles", a11y = "deco"),
-        shiny::conditionalPanel(gauss_js,
-          shiny::selectInput(ns("transform"), "Outcome transform", TRANSFORM_CHOICES,
-                             selected = "log", width = "100%"),
-          shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
-            shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
-                                width = "100%"))),
-        shiny::conditionalPanel(sprintf("!(%s)", gauss_js),
-          shiny::div(class = "small text-muted", "Not used for count data."))),
-      bslib::accordion_panel("References", value = "refs",
+        shiny::selectInput(ns("transform"), "Outcome transform", TRANSFORM_CHOICES,
+                           selected = "log", width = "100%"),
+        shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
+          shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
+                              width = "100%")))),
+      show_if(HAS_DATA_JS, bslib::accordion_panel("Reference arm and week", value = "refs",
         icon = fontawesome::fa("crosshairs", a11y = "deco"),
         shiny::uiOutput(ns("ref_ui")),
-        shiny::uiOutput(ns("ref_week_ui"))),
+        shiny::uiOutput(ns("ref_week_ui")))),
       bslib::accordion_panel("Random effects", value = "re",
         icon = fontawesome::fa("layer-group", a11y = "deco"),
         shiny::conditionalPanel(sprintf("!(%s)", is_subject_js),
@@ -124,14 +132,46 @@ mod_data_ui <- function(id) {
                                  "Subject-level random treatment by time", FALSE),
             shiny::div(class = "small text-muted",
               "The treatment-by-time term needs units nested in subjects and the subject",
-              "random effect kept.")))),
-      bslib::accordion_panel("Inference", value = "inference",
-        icon = fontawesome::fa("scale-balanced", a11y = "deco"),
-        # Not namespaced: app.R and the other modules read input$sig_rule.
-        shiny::selectInput("sig_rule", label_tip("Significance rule", TIPS$sig_rule), SIG_RULES,
-                           selected = "holm")))
+              "random effect kept.")))))),
+    # Outside the sections, so it is always in view (it needs no refit).
+    # Not namespaced: app.R and the other modules read input$sig_rule.
+    shiny::div(class = "sidebar-sig",
+      shiny::selectInput("sig_rule", label_tip("Significance rule", TIPS$sig_rule), SIG_RULES,
+                         selected = "holm", width = "100%"))
   )
 }
+
+# Mark the accordion panel `value` nested anywhere in `tag` as closed (bslib's
+# accordion(open = ) also opens the panels nested in an opened section).
+close_nested_panel <- function(value, tag) {
+  walk <- function(x, inside) {
+    if (!inherits(x, "shiny.tag")) {
+      if (is.list(x) && !is.null(x) && !inherits(x, "html_dependency"))
+        x[] <- lapply(x, walk, inside = inside)
+      return(x)
+    }
+    cls <- x$attribs$class %|0|% ""
+    if (grepl("\\baccordion-item\\b", cls) && identical(x$attribs[["data-value"]], value))
+      inside <- TRUE
+    if (inside && grepl("\\baccordion-collapse\\b", cls))
+      x$attribs$class <- trimws(gsub("\\bshow\\b", "", cls))
+    if (inside && grepl("\\baccordion-button\\b", cls)) {
+      if (!grepl("\\bcollapsed\\b", cls)) x$attribs$class <- paste(cls, "collapsed")
+      x$attribs[["aria-expanded"]] <- "false"
+    }
+    x$children <- lapply(x$children, walk, inside = inside)
+    x
+  }
+  walk(tag, FALSE)
+}
+
+# JS condition: there are data to describe (not Upload with no file).
+HAS_DATA_JS <- "output['fit-state'] != 'no_file'"
+
+# Show a tag only while a JS condition holds (as conditionalPanel(), but on
+# the tag itself, so an accordion panel stays a direct child of its accordion).
+show_if <- function(condition, tag)
+  htmltools::tagAppendAttributes(tag, `data-display-if` = condition, `data-ns-prefix` = "")
 
 mod_data_server <- function(id) {
   shiny::moduleServer(id, function(input, output, session) {
@@ -480,7 +520,7 @@ mod_data_server <- function(id) {
         shiny::actionLink(ns("switch_subject"), "Switch to one series per subject"))
     })
     shiny::observeEvent(input$switch_subject,
-      shiny::updateRadioButtons(session, "structure", selected = "subject"))
+      shiny::updateSelectInput(session, "structure", selected = "subject"))
 
     # One series per subject but several rows per subject and timepoint: the
     # rows would be treated as independent repeated observations of one series.
@@ -502,14 +542,17 @@ mod_data_server <- function(id) {
       n_s <- if (is.null(p)) NA else length(unique(p$patient_id))
       n_a <- if (is.null(p)) NA else length(unique(p$treatment))
       wk <- if (is.null(p)) NULL else range(p$timepoint_num)
+      # One line in the sidebar (so the sidebar fits the screen; the status
+      # block below gives the counts); the full description is in the tooltip.
       shiny::div(class = "small alert alert-info py-1 px-2 mb-2",
         fontawesome::fa("flask", a11y = "deco"),
-        sprintf(paste(" Synthetic data (not real subjects): %s units nested in %s subjects",
-                      "(about %s per subject), every subject carrying all %s arms, a continuous",
-                      "outcome measured weekly over weeks %s to %s, modelled on the log scale",
-                      "by default."),
-                n_u, n_s, if (is.na(n_u)) NA else round(n_u / n_s), n_a,
-                if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2]))
+        " Synthetic data, not real subjects.",
+        info_tip(sprintf(paste("Synthetic data (not real subjects): %s units nested in %s subjects",
+                               "(about %s per subject), every subject carrying all %s arms, a continuous",
+                               "outcome measured weekly over weeks %s to %s, modelled on the log scale",
+                               "by default."),
+                         n_u, n_s, if (is.na(n_u)) NA else round(n_u / n_s), n_a,
+                         if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2])))
     })
 
     design <- shiny::reactive({
@@ -566,8 +609,18 @@ mod_data_server <- function(id) {
         fit_n(fit_n() + 1L)
       }
     }, ignoreInit = TRUE)
-    shiny::observeEvent(input$file,
-      bslib::accordion_panel_open("map_acc", "colmap", session = session), ignoreInit = TRUE)
+    # Column mapping stays collapsed after a clean auto-mapping (so the sidebar
+    # fits the screen); it opens only while the mapping has a problem to fix.
+    map_problem <- shiny::reactive(identical(source(), "upload") && has_file() &&
+                                     length(col_problems()) > 0)
+    shiny::observeEvent(map_problem(), {
+      if (map_problem()) bslib::accordion_panel_open("map_acc", "colmap", session = session)
+    }, ignoreInit = TRUE)
+    # A file that maps cleanly fits automatically: fold the Data section so the
+    # status block and Download all come into view (reopen it to change files).
+    shiny::observeEvent(input$file, {
+      if (!isTRUE(map_problem())) bslib::accordion_panel_close("sb_acc", "data", session = session)
+    }, ignoreInit = TRUE)
 
     validation <- shiny::reactive({
       p <- tryCatch(prepared(), error = function(e) e)
@@ -618,7 +671,9 @@ mod_datatab_ui <- function(id) {
     bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("table", a11y = "deco"),
                          shiny::textOutput(ns("preview_title"), inline = TRUE)),
-      bslib::card_body(reactable::reactableOutput(ns("preview"))))))
+      # Same horizontal-scroll cue as the Summary table (scrollbar + edge arrow).
+      bslib::card_body(shiny::div(class = "cyclo-hscroll", reactable::reactableOutput(ns("preview"))),
+                       hscroll_assets()))))
 }
 
 mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NULL) {

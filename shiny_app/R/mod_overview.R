@@ -6,6 +6,8 @@
 # =============================================================================
 
 OVERVIEW_LEAD <- "Test whether treatment groups differ in how tracked units change over time."
+OVERVIEW_TRAJ <- paste("A trajectory is a group of units with a similar shape over time, for",
+  "example from clustering such as Cyclone; without trajectories, the whole dataset is one group.")
 
 # Button in the main panel that presses the sidebar "Refit" task button,
 # so busy state and fitting logic stay in one place (mod_data / mod_fit).
@@ -27,11 +29,17 @@ mod_overview_ui <- function(id) {
     bslib::card(class = "ov-card",
       bslib::card_body(fillable = FALSE,
         shiny::p(class = "ov-lead", OVERVIEW_LEAD),
+        shiny::p(class = "ov-sub text-muted", OVERVIEW_TRAJ),
         # Never drawn narrower than a readable minimum (app.css); scrolls
         # sideways when the main panel is narrower than that.
         shiny::div(class = "pipeline-scroll",
+          # Light and dark versions (tools/pipeline_schematic.tex); app.css
+          # shows the one matching the theme, so only one is ever displayed.
           shiny::tags$figure(class = "ov-hero",
-            shiny::tags$img(src = "pipeline.svg", alt = PIPELINE_ALT, class = "pipeline-fig"))),
+            shiny::tags$img(src = "pipeline.svg", alt = PIPELINE_ALT,
+                            class = "pipeline-fig pipeline-light"),
+            shiny::tags$img(src = "pipeline_dark.svg", alt = PIPELINE_ALT,
+                            class = "pipeline-fig pipeline-dark"))),
         shiny::div(class = "ov-cta", shiny::uiOutput(ns("cta"))))))
 }
 

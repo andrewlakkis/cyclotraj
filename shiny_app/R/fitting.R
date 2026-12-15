@@ -203,7 +203,8 @@ fit_re_args <- function(re_opts, structure = "nested", drop_patient = FALSE,
 }
 
 # Plain-language random-effects structure actually fitted. `re` (optional) is
-# the random-effects string of a fitted model, appended verbatim.
+# the random-effects string of a fitted model; it is no longer shown (the
+# label is in words only, no model code), the argument is kept for callers.
 re_label <- function(structure = "nested", drop_patient = FALSE, re_opts = NULL,
                      family = "binomial", re = NULL) {
   base <- if (identical(structure, "subject")) SUBJECT_RE_LABEL
@@ -217,7 +218,6 @@ re_label <- function(structure = "nested", drop_patient = FALSE, re_opts = NULL,
              if (isTRUE(args$random_trt_time)) "subject-level random treatment by time")
   if (identical(structure, "subject")) base <- "Random intercept: subject only (no unit level)"
   out <- if (length(extra)) paste0(base, "; ", paste(extra, collapse = ", "), " (uncorrelated)") else base
-  if (!is.null(re)) out <- paste0(out, " [", re, "]")
   out
 }
 analysis_structure <- function(res) res$structure %|0|% "nested"

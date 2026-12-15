@@ -1,5 +1,12 @@
 # cyclotraj (development version)
 
+## Example data
+
+* The synthetic example's arms are renamed from `arm_A` to `arm_D` to generic
+  story names: `Control` (the reference), `Drug A`, `Drug B` and
+  `Combination`. Only the labels change; every count is identical. Code that
+  passed `treatment_ref = "arm_A"` should pass `treatment_ref = "Control"`.
+
 ## Shiny app
 
 * The sidebar is grouped into collapsible Data, Transform, References, Random

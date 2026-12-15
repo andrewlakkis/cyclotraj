@@ -133,6 +133,14 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
     output$refit <- shiny::renderText(refit())
     shiny::outputOptions(output, "refit", suspendWhenHidden = FALSE)
 
+    # The current mapping and settings are usable (an upload whose mapping was
+    # broken after a fit still shows that fit, but must not export it).
+    mapping_ok <- shiny::reactive(!is.null(key_now()))
+    # Read by the sidebar 'Download all' (EXPORT_READY_JS, mod_export.R).
+    output$exportable <- shiny::renderText(
+      if (identical(state(), "fitted") && mapping_ok()) "yes" else "no")
+    shiny::outputOptions(output, "exportable", suspendWhenHidden = FALSE)
+
     output$status <- shiny::renderUI({
       st <- state()
       if (st == "no_file") return(shiny::tags$div(class = "small text-muted", "No file loaded."))
@@ -143,16 +151,14 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
         shiny::tags$b("Loaded: "),
         if (isTRUE(data$no_clone()))
           sprintf("%d subjects (one series each), %d arms", nlevels(d$patient_id), nlevels(d$treatment))
-        else if (identical(attr(d, "cyclotraj_family"), "gaussian"))
-          sprintf("%s units, %d subjects, %d arms (continuous outcome)",
-                  format(nlevels(d$clone_id), big.mark = ","), nlevels(d$patient_id),
-                  nlevels(d$treatment))
+        # (A continuous outcome shows as the Transform section just above.)
         else sprintf("%s units, %d subjects, %d arms", format(nlevels(d$clone_id), big.mark = ","),
                      nlevels(d$patient_id), nlevels(d$treatment)),
-        shiny::br(), shiny::tags$b("Reference: "), arm_label(levels(d$treatment)[1]),
-        sprintf(", week %s", levels(d$timepoint_cat)[1]),
+        shiny::br(), shiny::tags$b("Reference: "),
+        # One string: separate children would render as "arm , week 0".
+        paste0(arm_label(levels(d$treatment)[1]), sprintf(", week %s", levels(d$timepoint_cat)[1])),
         shiny::br(), shiny::tags$b("Model: "),
-        data_re_label(data))
+        short_re_label(data_re_label(data)))
       if (st != "fitted") {
         lines <- c(lines, list(shiny::br(), shiny::span(class = "text-muted",
           if (st == "failed") "Fit failed: press Refit to retry." else "Fitting...")))
@@ -173,6 +179,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
     })
 
     list(analysis = analysis, key = key, stale = stale, state = state, refit = refit,
+         mapping_ok = mapping_ok,
          template_structure = shiny::reactive(
            if (identical(data$structure_input(), "subject")) "subject" else "nested"),
          family = shiny::reactive(if (is.null(data$family)) "binomial" else data$family()))
@@ -184,6 +191,15 @@ data_re_label <- function(data) {
   fam <- if (is.null(data$family)) "binomial" else data$family()
   re_label(data$structure(), data$drop_patient(),
            if (is.null(data$re_opts)) NULL else data$re_opts(), fam)
+}
+
+# The same label shortened for the sidebar status block, so it fits on one
+# line there: "unit and subject intercepts", "subject intercept only", ...
+short_re_label <- function(x) {
+  x <- sub("^Random intercepts: unit and subject", "unit and subject intercepts", x)
+  x <- sub("^Random intercept: subject only \\(no unit level\\)", "subject intercept only", x)
+  sub("^Random intercept: unit only \\(subject random effect dropped\\)",
+      "unit intercept only (no subject)", x)
 }
 
 # ---- when Refit does something -------------------------------------------------
@@ -202,6 +218,8 @@ REFIT_JS <- "output['fit-refit'] == 'stale' || output['fit-refit'] == 'failed'"
 # ---- shared empty state of the result tabs -----------------------------------
 # JS condition: the current dataset has a fit (output of mod_fit_server("fit")).
 FIT_READY_JS <- "output['fit-state'] == 'fitted'"
+# JS condition: a fit exists and the current mapping is valid (sidebar ZIP).
+EXPORT_READY_JS <- "output['fit-exportable'] == 'yes'"
 
 # UI of a result tab: the empty-state slot, then the content, shown only once
 # a fit exists (never a blank page while there is none).

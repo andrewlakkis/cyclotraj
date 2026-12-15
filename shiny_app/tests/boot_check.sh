@@ -21,7 +21,7 @@ if [ "$code" = "200" ]; then
   if grep -q 'href="https://github.com/"' "$PAGE"; then fail="$fail placeholder GitHub link present;"; fi
   order=$(grep -o 'data-value="\(overview\|figure3\|explore\|across\|summary\|data\|export\|about\)"' "$PAGE" \
           | sed 's/data-value=//; s/"//g' | awk '!seen[$0]++' | tr '\n' ' ')
-  [ "$order" = "overview figure3 explore across summary data export about " ] || fail="$fail tab order is '$order';"
+  [ "$order" = "overview summary figure3 explore across data export about " ] || fail="$fail tab order is '$order';"
 fi
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null
 if [ "$code" = "200" ]; then

@@ -326,7 +326,10 @@ diag_table_df <- function(dg) {
   # (placed before the messages).
   if (!is.null(dg$sd_residual)) {
     out$sd_residual <- dg$sd_residual
-    out$re_formula <- dg$re_formula
+    # in words, not model code (re_words(), plots.R); with one series per
+    # subject only the subject SD is set and clone_id is the subject
+    out$re_formula <- re_words(dg$re_formula,
+                               subject = all(is.na(dg$sd_clone)) && !all(is.na(dg$sd_patient)))
     out <- out[c(setdiff(names(out), "Messages"), "Messages")]
   }
   # sd_clone / sd_patient hold the unit / subject SD (NA = term not in the

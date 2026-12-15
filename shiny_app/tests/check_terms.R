@@ -67,7 +67,9 @@ ps <- prepare_for_app(raw_s, SUBJECT_DEMO_COLS, structure = "subject",
                       treatment_ref = default_reference_arm(unique(raw_s$treatment)))
 rsj <- enrich_analysis(safe_run_analysis(ps, TRUE, structure = "subject"))
 ok(identical(attr(summary_table(rsj, "holm"), "unit"), "Subjects"), "subject data: summary table counts subjects")
-ok(grepl("24 subjects, 6 reference", fig3_headers(rsj)$header), "subject data: figure header counts subjects")
+ok(grepl("n\u00a0=\u00a024 subjects", fig3_headers(rsj)$header) &&
+   grepl("(reference), n\u00a0=\u00a06 subjects", fig3_headers(rsj)$header, fixed = TRUE),
+   "subject data: figure header counts subjects, reference count in words")
 f3s <- plot_figure3(rsj, "holm")
 s_strips <- unlist(lapply(2:4, function(i) as.character(f3s[[i]]$facet$params$labeller(
   data.frame(trajectory = "all"))[[1]])))
@@ -105,17 +107,34 @@ ok(has_tip(tk$p[["header"]], TIPS$tukey), "'P (Tukey)' header carries the Tukey 
 wg <- wald_reactable(wald_table_df(res$omnibus, "Traj 1", REF))$x$tag$attribs$columnGroups
 ok(has_tip(wg[[1]][["header"]], TIPS$joint_wald), "joint Wald column group carries the omnibus tooltip")
 st_cols <- cols_of(summary_reactable(summary_table(res, "holm")))
-ok(has_tip(st_cols[["p__arm_B"]][["header"]], TIPS$holm) && has_tip(st_cols[["tag__arm_B"]][["header"]], TIPS$tags) &&
-   has_tip(st_cols[["effect__arm_B"]][["header"]], TIPS$or_week) &&
-   grepl("omnibus", st_cols[["omni_int__arm_B"]][["header"]]$attribs$title),
+ok(has_tip(st_cols[["p__Drug A"]][["header"]], TIPS$holm) && has_tip(st_cols[["tag__Drug A"]][["header"]], TIPS$tags) &&
+   has_tip(st_cols[["effect__Drug A"]][["header"]], TIPS$or_week) &&
+   grepl("omnibus", st_cols[["omni_int__Drug A"]][["header"]]$attribs$title),
    "Summary table: P (Holm), Tag, OR/wk and joint P headers carry tooltips")
 st_raw <- cols_of(summary_reactable(summary_table(res, "raw")))
-ok(is.null(st_raw[["p__arm_B"]][["header"]]), "Summary table: raw P header has no Holm tooltip")
+ok(is.null(st_raw[["p__Drug A"]][["header"]]), "Summary table: raw P header has no Holm tooltip")
 vc <- html(verdict_chips(agreement_tags(res$effects[res$effects$trajectory == "Traj 1", ], "holm"), REF, "holm"))
 ok(grepl("DiD = difference-in-differences", vc, fixed = TRUE) && grepl("Holm-adjusted P", vc, fixed = TRUE),
    "Explore verdict: tag and Holm tooltips")
 ok(!grepl("Holm-adjusted P", html(verdict_chips(agreement_tags(res$effects, "raw"), REF, "raw")), fixed = TRUE),
    "Explore verdict under the unadjusted rule has no Holm tooltip")
+## result chips read as plain words, not "arm : tag" labels
+ok(!grepl(": slope only|: DiD only|: both", vc) &&
+   identical(verdict_info("Drug A", "slope only", "down", ref = "Control")$text,
+             "Drug A: lower slope than Control (slope model only)") &&
+   identical(verdict_phrase("Drug A", "both", "up"), "Drug A: higher slope than the reference (both models)") &&
+   !grepl("falls faster|rises faster|rises more|falls more",
+          paste(verdict_phrase("Drug A", "both", "up"), verdict_phrase("Drug A", "slope only", "down"))),
+   "verdict chips: plain-words phrases, relative to the reference (no absolute motion)")
+e_did <- data.frame(trajectory = "T", model = "did", arm = "Combination", time = c(3, 6, 9),
+                    log_or = c(0.1, 0.5, 0.6), p_raw = c(0.5, 0.001, 0.002),
+                    p_holm = c(0.5, 0.003, 0.004), stringsAsFactors = FALSE)
+ok(identical(verdict_info("Combination", "DiD only", "up", e_did, ref = "Control")$text,
+             "Combination: gains on Control by week 6 (DiD only)") &&
+   identical(verdict_phrase("Combination", "DiD only", "up"), "Combination: gains on the reference (DiD only)") &&
+   identical(verdict_info("Combination", "both", "down", e_did, ref = "Control")$text,
+             "Combination: lower slope than Control (slope model) but gains on Control by week 6 (DiD)"),
+   "verdict chips: DiD-only phrase names the first significant week")
 
 ## ---- 4. DiD spelled out where a view first uses it ---------------------------
 ok(all(grepl("^Difference-in-differences \\(DiD\\)", levels(forest_df(res$effects)$panel)[2])),

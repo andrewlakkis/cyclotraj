@@ -8,12 +8,20 @@
 % only); Panel 2 names the model families in one small line and the
 % random-effects wording is left to the About tab;
 % the bracket reads "run separately for each trajectory".
-% All values are illustrative only (no real or private data).
+% All values are illustrative only (no real or private data). The arms carry the
+% generic names of the app's synthetic example (Control is the reference; Drug A,
+% Drug B, Combination) and its colours (Okabe-Ito; R/constants.R ARM_MAP).
+%
+% Two versions: light (www/pipeline.svg) and dark (www/pipeline_dark.svg, shown
+% when the app is in dark mode; light ink, dark-mode reference grey #9A9A9A,
+% transparent background). Define \cyclodark to build the dark one.
 %
 % Build (from shiny_app/tools; needs pdflatex and poppler's pdftocairo):
 %   pdflatex pipeline_schematic.tex
 %   pdftocairo -svg pipeline_schematic.pdf ../www/pipeline.svg
-%   rm -f pipeline_schematic.aux pipeline_schematic.log pipeline_schematic.pdf
+%   pdflatex -jobname=pipeline_schematic_dark "\def\cyclodark{1}\input{pipeline_schematic.tex}"
+%   pdftocairo -svg pipeline_schematic_dark.pdf ../www/pipeline_dark.svg
+%   rm -f pipeline_schematic*.aux pipeline_schematic*.log pipeline_schematic*.pdf
 % =============================================================================
 % Figure 2 (cyclotraj pipeline schematic): hand-coded vector redraw of
 % cyclotraj_schematic_nano_v6.png.
@@ -46,17 +54,31 @@
 \definecolor{brdC}{HTML}{8A08AE}
 \definecolor{hdrD}{HTML}{B1044C}\definecolor{brdD}{HTML}{D8075E}
 \definecolor{arrowc}{HTML}{BE0350}
-\definecolor{brack}{HTML}{5800FE}
+% arm colours: Combination, Drug B, Drug A, Control (reference)
 \definecolor{combo}{HTML}{D95F02}
 \definecolor{pdprior}{HTML}{0072B2}
 \definecolor{pdnaive}{HTML}{009E73}
-\definecolor{ctla}{HTML}{4D4D4D}
-\definecolor{tabhA}{HTML}{C3E3F1}\definecolor{tabtA}{HTML}{1A7FA0}
 \definecolor{tabhD}{HTML}{FED0DC}\definecolor{tabtD}{HTML}{F00A0A}
-\definecolor{grid}{HTML}{D9D9D9}
-\definecolor{refl}{HTML}{6E6E6E}
-\definecolor{ell}{HTML}{333333}
-\definecolor{capt}{HTML}{1A1A1A}
+\ifdefined\cyclodark
+  % dark mode: light ink on the app's dark card (#1D1F21 / #26292C)
+  \definecolor{ink}{HTML}{E6E8EA}
+  \definecolor{brack}{HTML}{A98BFF}
+  \definecolor{ctla}{HTML}{9A9A9A}
+  \definecolor{tabhA}{HTML}{1C4652}\definecolor{tabtA}{HTML}{9ED8EC}
+  \definecolor{grid}{HTML}{4A4F55}
+  \definecolor{refl}{HTML}{A0A4A8}
+  \definecolor{ell}{HTML}{C8CBCE}
+  \definecolor{capt}{HTML}{E6E8EA}
+\else
+  \definecolor{ink}{HTML}{000000}
+  \definecolor{brack}{HTML}{5800FE}
+  \definecolor{ctla}{HTML}{4D4D4D}
+  \definecolor{tabhA}{HTML}{C3E3F1}\definecolor{tabtA}{HTML}{1A7FA0}
+  \definecolor{grid}{HTML}{D9D9D9}
+  \definecolor{refl}{HTML}{6E6E6E}
+  \definecolor{ell}{HTML}{333333}
+  \definecolor{capt}{HTML}{1A1A1A}
+\fi
 
 % ---------- fonts (true sizes at 17 cm) ----------
 \newcommand\fS{\fontsize{7}{8}\fontseries{mc}\selectfont}        % small text (Helvetica Narrow)
@@ -71,10 +93,11 @@
 \def\px{0.12688pt}   % one target pixel, for line widths
 
 \begin{document}
+\color{ink}
 \begin{tikzpicture}[x=0.004476cm, y=-0.004476cm,
   t/.style={inner sep=0pt, outer sep=0pt},
-  ax/.style={line width=3*\px, black, line cap=rect},
-  tk/.style={line width=3*\px, black},
+  ax/.style={line width=3*\px, ink, line cap=rect},
+  tk/.style={line width=3*\px, ink},
   spag/.style={line width=4.5*\px, opacity=0.62, line join=miter},
   ytl/.style={t, anchor=mid, rotate=90},
 ]
@@ -192,11 +215,13 @@
 \node[t, anchor=mid] at (375,1214) {\fS time};
 \node[ytl] at (130,963) {\fS frequency (\%)};
 % --- legend
-\legkey{combo}{620}{822}
-\node[t, anchor=mid west] at (694,822) {\fS Combination};
-\legtwo{pdprior}{620}{694}{888}{anti-PD-1}{(prior ipi)}
-\legtwo{pdnaive}{620}{694}{1011}{anti-PD-1}{naive}
-\legtwo{ctla}{620}{694}{1134}{anti-CTLA-4}{(reference)}
+\legkey{combo}{620}{840}
+\node[t, anchor=mid west] at (694,840) {\fS Combination};
+\legkey{pdprior}{620}{920}
+\node[t, anchor=mid west] at (694,920) {\fS Drug B};
+\legkey{pdnaive}{620}{1000}
+\node[t, anchor=mid west] at (694,1000) {\fS Drug A};
+\legtwo{ctla}{620}{694}{1060}{Control}{(reference)}
 \end{scope}
 % --- caption
 \node[t, anchor=base, text=capt] at (489,1322) {\fCap each unit's frequency over time,};
@@ -270,10 +295,8 @@
 \frow{pdprior}{643}{1.18}{0.82}{1.69}
 \frow{pdnaive}{790}{0.62}{0.43}{0.90}
 \node[t, anchor=mid west] at (2045,511) {\fS Combination};
-\node[t, anchor=mid west] at (2045,614) {\fS anti-PD-1};
-\node[t, anchor=mid west] at (2045,674) {\fS (prior ipi)};
-\node[t, anchor=mid west] at (2045,760) {\fS anti-PD-1};
-\node[t, anchor=mid west] at (2045,820) {\fS naive};
+\node[t, anchor=mid west] at (2045,643) {\fS Drug B};
+\node[t, anchor=mid west] at (2045,790) {\fS Drug A};
 \node[t, anchor=base, text=capt] at (2429,1322) {\fCap effects vs reference,};
 \node[t, anchor=base, text=capt] at (2429,1386) {\fCap 95\% CI.};
 \end{scope}
@@ -303,11 +326,13 @@
   \node[t, anchor=mid] at ({3069+38*\tt},1170) {\fS\tt};}
 \node[t, anchor=mid] at (3240,1218) {\fS time};
 \node[ytl] at (3003,905) {\fS frequency (\%)};
-\legkey{combo}{3436}{760}
-\node[t, anchor=mid west] at (3506,760) {\fS Combination};
-\legtwo{pdprior}{3436}{3506}{836}{anti-PD-1}{(prior ipi)}
-\legtwo{pdnaive}{3436}{3506}{972}{anti-PD-1}{naive}
-\legtwo{ctla}{3436}{3506}{1108}{anti-CTLA-4}{(reference)}
+\legkey{combo}{3436}{780}
+\node[t, anchor=mid west] at (3506,780) {\fS Combination};
+\legkey{pdprior}{3436}{860}
+\node[t, anchor=mid west] at (3506,860) {\fS Drug B};
+\legkey{pdnaive}{3436}{940}
+\node[t, anchor=mid west] at (3506,940) {\fS Drug A};
+\legtwo{ctla}{3436}{3506}{1000}{Control}{(reference)}
 \end{scope}
 \node[t, anchor=base, text=capt] at (3324,1322) {\fCap fitted curves, effects};
 \node[t, anchor=base, text=capt] at (3324,1386) {\fCap and tables.};

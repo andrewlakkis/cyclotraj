@@ -21,12 +21,12 @@
 # continuous-time and difference-in-differences models disagree in interpretable
 # ways (see the vignette):
 #
-#   Traj 1  contracting, arm_D steeper slope
+#   Traj 1  contracting, Combination steeper slope
 #   Traj 2  contracting, no arm effects at all (a true null group)
-#   Traj 3  expanding, arm_D gets a transient one-timepoint spike at week 3
-#   Traj 4  expanding, arm_B gets a delayed step up at weeks 6 and 9
-#   Traj 5  expanding, arm_D steeper slope, sustained
-#   Traj 6  expanding, arm_C slope dampened
+#   Traj 3  expanding, Combination gets a transient one-timepoint spike at week 3
+#   Traj 4  expanding, Drug A gets a delayed step up at weeks 6 and 9
+#   Traj 5  expanding, Combination steeper slope, sustained
+#   Traj 6  expanding, Drug B slope dampened
 #
 # These are the generating mechanisms, not predictions about which test wins:
 # a non-monotone mechanism (Traj 3) is where the two encodings diverge most,
@@ -45,7 +45,8 @@
 set.seed(20270601, kind = "Mersenne-Twister",
          normal.kind = "Inversion", sample.kind = "Rejection")
 
-ARMS   <- c(arm_A = 4L, arm_B = 4L, arm_C = 7L, arm_D = 3L)   # ref arm first
+## Generic story names, reference arm first. Synthetic: no real therapies.
+ARMS   <- c(Control = 4L, `Drug A` = 4L, `Drug B` = 7L, Combination = 3L)
 WEEKS  <- c(0, 3, 6, 9)
 MIN_UNITS_PER_ARM <- 6L   # floor per arm per group; smallest group has 29
 NUNITS <- c("Traj 1" = 111L, "Traj 2" = 29L, "Traj 3" = 104L,
@@ -73,17 +74,17 @@ depth$n_tcells_tp <- round(exp(stats::runif(nrow(depth), log(140), log(3800))))
 ## slope = extra slope per week for an arm; bump = extra logit at given weeks.
 spec <- list(
   "Traj 1" = list(b0 = -5.60, b1 = -0.075,
-                  slope = c(arm_B = -0.030, arm_C = -0.015, arm_D = -0.145)),
+                  slope = c(`Drug A` = -0.030, `Drug B` = -0.015, Combination = -0.145)),
   "Traj 2" = list(b0 = -6.25, b1 = -0.060, slope = c()),
   "Traj 3" = list(b0 = -6.10, b1 =  0.055,
-                  slope = c(arm_C = 0.015),
-                  bump  = list(arm_D = c(`3` = 0.95))),
+                  slope = c(`Drug B` = 0.015),
+                  bump  = list(Combination = c(`3` = 0.95))),
   "Traj 4" = list(b0 = -6.15, b1 =  0.050,
-                  bump  = list(arm_B = c(`6` = 0.80, `9` = 0.95))),
+                  bump  = list(`Drug A` = c(`6` = 0.80, `9` = 0.95))),
   "Traj 5" = list(b0 = -5.90, b1 =  0.070,
-                  slope = c(arm_B = 0.020, arm_D = 0.135)),
+                  slope = c(`Drug A` = 0.020, Combination = 0.135)),
   "Traj 6" = list(b0 = -6.00, b1 =  0.085,
-                  slope = c(arm_C = -0.090, arm_D = 0.025))
+                  slope = c(`Drug B` = -0.090, Combination = 0.025))
 )
 
 ## ---- simulate --------------------------------------------------------------

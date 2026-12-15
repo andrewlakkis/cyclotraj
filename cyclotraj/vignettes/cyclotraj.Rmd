@@ -49,7 +49,7 @@ names are mapped through arguments, so data with any column naming works.
 
 ```{r prep}
 raw <- read_example_data()          # bundled synthetic example
-d <- prepare_clone_data(raw, treatment_ref = "arm_A")
+d <- prepare_clone_data(raw, treatment_ref = "Control")
 levels(d$treatment)                 # reference arm first
 table(d$trajectory)
 ```
@@ -60,7 +60,7 @@ table(d$trajectory)
 inference and diagnostics.
 
 ```{r run, message = FALSE, warning = FALSE}
-res <- run_clone_analysis(raw, treatment_ref = "arm_A")
+res <- run_clone_analysis(raw, treatment_ref = "Control")
 res
 ```
 
@@ -73,7 +73,7 @@ head(results_table(res), 8)
 
 ### 3. Inspect one trajectory
 
-Trajectory 5 is simulated with a sustained `arm_D` slope effect, so both time
+Trajectory 5 is simulated with a sustained `Combination` slope effect, so both time
 encodings should find it.
 
 ```{r one}
@@ -84,7 +84,7 @@ subset(tr$slopes, select = c("contrast", "estimate", "p.value"))
 
 ### 4. When the two time encodings disagree
 
-Trajectory 3 gives `arm_D` a transient one-timepoint spike at week 3 instead of
+Trajectory 3 gives `Combination` a transient one-timepoint spike at week 3 instead of
 a sustained trend. A single slope has to average that spike over the whole
 follow-up, so the continuous-time omnibus test detects it far more weakly,
 while the difference-in-differences test, which is free to place the effect at
@@ -93,18 +93,18 @@ the effect in time.
 
 ```{r disagree}
 rt <- results_table(res)
-rt[rt$trajectory == "Traj 3" & rt$treatment == "arm_D", ]
+rt[rt$trajectory == "Traj 3" & rt$treatment == "Combination", ]
 ```
 
 The post-hoc contrasts say where it sits. Of the six interval contrasts
-comparing `arm_A` with `arm_D`, the three that involve week 3 are the
+comparing `Control` with `Combination`, the three that involve week 3 are the
 significant ones and the three that do not are nowhere near significance, which
 is the signature of a one-timepoint spike rather than a trend. Estimates are on
 the log odds ratio scale.
 
 ```{r disagree-posthoc}
 dc <- res$trajectories[["Traj 3"]]$did_contrasts
-dc <- dc[dc$treatments == "arm_A - arm_D", c("timepoints", "estimate", "p.value")]
+dc <- dc[dc$treatments == "Control - Combination", c("timepoints", "estimate", "p.value")]
 dc[order(dc$p.value), ]
 ```
 

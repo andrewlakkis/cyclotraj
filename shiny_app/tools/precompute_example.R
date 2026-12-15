@@ -13,7 +13,7 @@ suppressMessages(pkgload::load_all("cyclotraj", quiet = TRUE, export_all = FALSE
 for (f in sort(list.files("shiny_app/R", pattern = "[.]R$", full.names = TRUE))) source(f)
 
 raw <- cyclotraj::read_example_data()
-ref <- default_reference_arm(raw[[DEFAULT_COLS$treatment]])   # arm_A
+ref <- default_reference_arm(raw[[DEFAULT_COLS$treatment]])   # Control
 prepared <- cyclotraj::prepare_clone_data(raw, treatment_ref = ref)
 t0 <- Sys.time()
 res <- enrich_analysis(safe_run_analysis(prepared, drop_patient = FALSE))

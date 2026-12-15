@@ -8,6 +8,7 @@
 # formula agreeing between R and www/plot_size.js.
 suppressMessages(pkgload::load_all("cyclotraj", quiet = TRUE))
 for (f in sort(list.files("shiny_app/R", pattern = "[.]R$", full.names = TRUE))) source(f)
+grDevices::pdf(NULL)   # text measured off-screen must not leave an Rplots.pdf behind
 ok <- function(cond, msg) {
   if (!isTRUE(cond)) { cat("FAIL:", msg, "\n"); quit(status = 1) }
   cat("ok:", msg, "\n")
@@ -18,7 +19,7 @@ full <- arm_palette(lev)
 ok(length(unique(full)) == length(lev), "every arm has its own colour")
 
 ## ---- 1. palette keyed to the full arm set ------------------------------------------
-sub <- c("arm_B", "arm_D")
+sub <- c("Drug A", "Combination")
 ok(identical(arm_palette(sub, all = lev), full[sub]), "subset with all = levels keeps the full-set colours")
 ok(identical(names(arm_palette(sub, all = lev)), sub), "palette is named by the arms drawn only")
 ok(identical(arm_palette(rev(lev), all = lev), full[rev(lev)]), "order of the arms drawn does not matter")
@@ -48,12 +49,12 @@ arm_cols <- function(p) {
 p_all <- plot_figure3(res, "holm")
 p_sub <- plot_figure3(res, "holm", arms = sub)
 ca <- arm_cols(p_all); cs <- arm_cols(p_sub)
-ok(identical(cs[c("arm_A", sub)], ca[c("arm_A", sub)]),
-   "Summary figure row A: arm_B and arm_D keep their colours when arm_C is hidden")
+ok(identical(cs[c("Control", sub)], ca[c("Control", sub)]),
+   "Summary figure row A: Drug A and Combination keep their colours when Drug B is hidden")
 ok(identical(unname(ca[lev]), unname(full[lev])), "Summary figure row A uses the shared palette")
 title_col <- function(p, i) p[[i]]$theme$plot.title$colour
-ok(identical(title_col(p_sub, 2), readable_col(unname(full["arm_B"]))) &&
-   identical(title_col(p_sub, 3), readable_col(unname(full["arm_D"]))),
+ok(identical(title_col(p_sub, 2), readable_col(unname(full["Combination"]))) &&
+   identical(title_col(p_sub, 3), readable_col(unname(full["Drug A"]))),
    "Summary figure row B titles keep the full-set colours (made readable) with an arm hidden")
 ## row B text (titles and strips) reaches 4.5:1 on the background in both modes;
 ## the marks keep the arm colour
@@ -66,11 +67,11 @@ for (dk in c(FALSE, TRUE)) {
        sprintf("%s mode: arm row %d strip and title text reach 4.5:1", if (dk) "dark" else "light", i - 1))
   }
 }
-ok(identical(ggplot2::ggplot_build(p_all[[2]])$data[[3]]$colour[1], unname(full["arm_B"])),
+ok(identical(ggplot2::ggplot_build(p_all[[2]])$data[[3]]$colour[1], unname(full["Combination"])),
    "row B lines keep the arm colour itself")
 ok(readable_col("#00AD9A") != "#00AD9A" && contrast_ratio(readable_col("#00AD9A"), "#FFFFFF") >= 4.5 &&
    identical(readable_col("#1c2b2b"), "#1c2b2b"), "readable_col darkens only colours that fall short")
-ok(identical(title_col(p_all, 4), title_col(p_sub, 3)), "arm_D row colour identical with and without arm_C")
+ok(identical(title_col(p_all, 3), title_col(p_sub, 3)), "Drug A row colour identical with and without Drug B")
 
 ## ---- 3. rows A and B labelled; cell text above the panels -----------------------------
 ok(identical(p_all[[1]]$labels$tag, "A"), "row A is tagged 'A' on the plot")
@@ -110,15 +111,16 @@ ok(inherits(p_narrow, "patchwork"), "figure builds at the minimum width")
 ## ---- 4. height formula: R and www/plot_size.js agree --------------------------------
 js <- paste(readLines("shiny_app/www/plot_size.js"), collapse = "\n")
 ret <- regmatches(js, regexpr("return Math\\.round\\([^;]*;", js))
-cap <- as.numeric(sub(".*Math\\.min\\(([0-9.]+),.*", "\\1", js))
+caps <- as.numeric(regmatches(js, regexec("nTraj <= 2 \\? ([0-9.]+) : ([0-9.]+)", js))[[1]][2:3])
 k <- as.numeric(regmatches(ret, gregexpr("[0-9]+(\\.[0-9]+)?", ret))[[1]])
 k <- k[k != 1]                  # drop Math.max(1, nArms)
-ok(length(k) == 4 && cap == 330, "plot_size.js height constants parsed")
+ok(length(k) == 4 && identical(caps, c(FIG3_FEW_CAP, FIG3_PANEL_CAP)),
+   "plot_size.js height constants parsed (panel caps as in R)")
 js_h <- function(w, nt, na) {
-  colw <- min(cap, w / max(1, nt))
+  colw <- min(if (nt <= 2) caps[1] else caps[2], w / max(1, nt))
   round(k[1] + k[2] * colw + max(1, na) * (k[3] * colw + k[4]))
 }
-for (cfg in list(c(950, 6, 3), c(1250, 6, 2), c(900, 1, 1), c(2000, 3, 4)))
+for (cfg in list(c(950, 6, 3), c(1250, 6, 2), c(900, 1, 1), c(2000, 3, 4), c(888, 2, 2), c(888, 1, 3)))
   ok(js_h(cfg[1], cfg[2], cfg[3]) == fig3_height_px(cfg[1], cfg[2], cfg[3]),
      sprintf("height formula matches plot_size.js at %s", paste(cfg, collapse = "/")))
 ok(fig3_height_px(900, 6, 3) - fig3_height_px(900, 6, 1) >= 2 * 340,
@@ -244,10 +246,10 @@ eff1 <- res$effects[res$effects$trajectory == tv, ]
 for (w in c(420, 500, 640, 700, 820, 960, 1000, 1200)) {
   ps <- list(heat = plot_omnibus_heatmap(res, "did", width_px = w),
              fit = plot_fit(sub_d, tr$did, "Difference-in-differences model: fitted frequency", width_px = w),
-             forest = plot_forest_vs_ref(eff1, "arm_A", width_px = w),
-             didwk = plot_did_by_week(eff1, "arm_A", width_px = w),
+             forest = plot_forest_vs_ref(eff1, "Control", width_px = w),
+             didwk = plot_did_by_week(eff1, "Control", width_px = w),
              emm = plot_emm(tr, width_px = w),
-             across = plot_arm_across(res, "arm_B", width_px = w))
+             across = plot_arm_across(res, "Drug A", width_px = w))
   for (nm in names(ps)) {
     L <- ps[[nm]]$labels
     strips <- tryCatch(unlist(lapply(ggplot2::ggplot_build(ps[[nm]])$layout$layout,
@@ -256,4 +258,47 @@ for (w in c(420, 500, 640, 700, 820, 960, 1000, 1200)) {
     ok(!length(bad), sprintf("%s at %d px: no orphaned last word in titles", nm, w))
   }
 }
+
+## ---- 6. reviewer fixes: labels, daggers, faint observed series ---------------------
+cap_txt <- gsub("[\n ]", " ", p_all$patches$annotation$caption)
+ok(!grepl("clone_id|patient_id|\\(1 \\|", cap_txt) && grepl("random intercepts for unit and subject", cap_txt),
+   "Summary figure caption names the random effects in words, no model code")
+ok(identical(re_words("(1 | clone_id) + (1 | patient_id)"), "Intercepts for unit and subject") &&
+   identical(re_words("(1 | clone_id)", subject = TRUE), "Intercept for subject"),
+   "Diagnostics random effects in words")
+ok(all(grepl("^OR ", fd$labels$label[fd$labels$sig])), "slope cell labels say OR: 'OR 0.95/wk'")
+hd1 <- as.character(p_all[[1]]$facet$params$labeller(data.frame(trajectory = names(res$trajectories)))[[1]])
+ok(!any(grepl("[0-9] reference", hd1)) && all(grepl("reference", hd1)),
+   "column headers spell out the reference count")
+res_nc <- res
+res_nc$diagnostics$converged[res_nc$diagnostics$trajectory == "Traj 2" &
+                             res_nc$diagnostics$model == "continuous"] <- FALSE
+res_nc$convergence <- NULL
+p_nc <- plot_figure3(res_nc, "holm")
+hd_nc <- as.character(p_nc[[1]]$facet$params$labeller(data.frame(trajectory = "Traj 2"))[[1]])
+ok(grepl("^Traj 2†", hd_nc) && grepl("† Not converged", p_nc$patches$annotation$caption),
+   "the caption's dagger note is matched by a dagger on the trajectory header")
+for (nm in c("fig3", "fit")) {
+  pl <- if (nm == "fig3") p_all[[1]] else plot_fit(sub_d, tr$did, "f", log_y = TRUE)
+  ln <- pl$layers[[1]]
+  ok(inherits(ln$geom, "GeomLine") && ln$aes_params$alpha <= 0.2 && ln$aes_params$linewidth <= 0.3,
+     sprintf("%s: observed series are a faint thin first layer, under the fits", nm))
+  ok(any(is.na(ln$data$.yl)) && any(vapply(pl$layers, function(l) inherits(l$geom, "GeomPoint") &&
+                                             isTRUE(all(l$data$.zero | l$data$.lone)), logical(1))),
+     sprintf("%s: zero counts are points at the floor, not joined by the line", nm))
+}
+ok(identical(p_all[[1]]$labels$x, "Week") && identical(plot_fit(sub_d, tr$did, "f")$labels$x, "Week") &&
+   identical(plot_emm(tr)$labels$x, "Week"), "time axis titled 'Week' on every plot")
+did_tags <- function(r, a) any(grepl("DiD", arm_across_df(r, a)$tag, fixed = TRUE))
+for (a in fd$non_ref) {
+  st <- plot_arm_across(res, a)$labels$subtitle
+  ok(grepl("DiD: difference-in-differences", st, fixed = TRUE) == did_tags(res, a),
+     sprintf("Across (%s): 'DiD' spelled out only when a 'DiD only' label is drawn", a))
+}
+ok(fig3_height_px(1300, 2, 2) < fig3_height_px(1300, 6, 2) + 200 &&
+   fig3_height_px(1300, 1, 3) == fig3_height_px(3000, 1, 3),
+   "few trajectories: panel height capped (FIG3_PANEL_CAP)")
+ok(fig3_height_px(888, 2, 2) <= 1400 && fig3_height_px(888, 1, 3) <= 1750 &&
+   fig3_height_px(888, 2, 2) < fig3_height_px(888, 6, 2),
+   "1-2 trajectories: flatter panels, figure no taller than the 6-trajectory one")
 cat("all Summary figure checks passed\n")

@@ -20,15 +20,15 @@ ok(fit_cache_register(ex$analysis) == 6, "precomputed example registers 6 trajec
 
 ## reference arm change: derived, no fit
 r_b <- NULL
-rt <- routes(r_b <- enrich_analysis(safe_run_analysis(prep("arm_C"), FALSE)))
+rt <- routes(r_b <- enrich_analysis(safe_run_analysis(prep("Drug B"), FALSE)))
 ok(rt[["derived"]] == 6 && rt[["fit"]] == 0, "reference arm change is derived (no refit)")
-ok(levels(r_b$data$treatment)[1] == "arm_C" &&
-   all(vapply(r_b$trajectories, function(t) levels(t$did@frame$treatment)[1], "") == "arm_C"),
+ok(levels(r_b$data$treatment)[1] == "Drug B" &&
+   all(vapply(r_b$trajectories, function(t) levels(t$did@frame$treatment)[1], "") == "Drug B"),
    "derived fits use the new reference arm")
 
 ## agreement with a genuine refit, every trajectory and both models
 fit_cache_clear()
-rt <- routes(r_g <- enrich_analysis(safe_run_analysis(prep("arm_C"), FALSE)))
+rt <- routes(r_g <- enrich_analysis(safe_run_analysis(prep("Drug B"), FALSE)))
 ok(rt[["fit"]] == 6, "genuine refit after clearing the cache")
 e1 <- r_b$effects; e2 <- r_g$effects
 ok(identical(e1[, c("trajectory", "model", "arm", "time")], e2[, c("trajectory", "model", "arm", "time")]),
@@ -47,17 +47,17 @@ ok(identical(r_b$diagnostics$singular, r_g$diagnostics$singular) &&
    identical(r_b$diagnostics$converged, r_g$diagnostics$converged), "same diagnostics flags")
 
 ## reference week change: derived too; switching back is a cache hit
-rt <- routes(safe_run_analysis(prep("arm_C", "6"), FALSE))
+rt <- routes(safe_run_analysis(prep("Drug B", "6"), FALSE))
 ok(rt[["derived"]] == 6 && rt[["fit"]] == 0, "reference week change is derived")
-rt <- routes(safe_run_analysis(prep("arm_C"), FALSE))
+rt <- routes(safe_run_analysis(prep("Drug B"), FALSE))
 ok(rt[["hit"]] == 6 && rt[["fit"]] == 0, "switching back is a cache hit")
 
 ## a trajectory subset reuses cached fits
-rt <- routes(safe_run_analysis(prep("arm_C", trajectories = c("Traj 2", "Traj 5")), FALSE))
+rt <- routes(safe_run_analysis(prep("Drug B", trajectories = c("Traj 2", "Traj 5")), FALSE))
 ok(rt[["hit"]] == 2 && rt[["fit"]] == 0, "trajectory subset reuses cached fits")
 
 ## a different model (patient random effect dropped) is fitted, not derived
-rt <- routes(safe_run_analysis(prep("arm_C"), TRUE))
+rt <- routes(safe_run_analysis(prep("Drug B"), TRUE))
 ok(rt[["fit"]] == 6, "dropping the patient random effect refits")
 
 ## the precomputed fits without the patient random effect, registered as in
@@ -68,9 +68,9 @@ fit_cache_clear()
 a_dp <- ex$analysis
 a_dp$trajectories <- dp$trajectories; a_dp$warnings <- dp$warnings; a_dp$drop_patient <- TRUE
 fit_cache_register(ex$analysis); fit_cache_register(a_dp)
-rt <- routes(safe_run_analysis(prep("arm_A"), TRUE))
+rt <- routes(safe_run_analysis(prep("Control"), TRUE))
 ok(rt[["hit"]] == 6 && rt[["fit"]] == 0, "drop patient on the example is a cache hit")
-rt <- routes(safe_run_analysis(prep("arm_C"), TRUE))
+rt <- routes(safe_run_analysis(prep("Drug B"), TRUE))
 ok(rt[["derived"]] == 6 && rt[["fit"]] == 0, "reference change without the patient term is derived")
 
 ## the cache stays bounded

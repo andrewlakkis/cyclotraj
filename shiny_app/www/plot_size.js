@@ -8,13 +8,32 @@
 //    same formula as fig3_height_px() in R/plots_fig3.R.
 (function () {
   var fig3 = {};
+  // A size change sent from the server comes with new content: the image
+  // still shown is the old plot, which the browser would stretch to the new
+  // box until the new one arrives. Hide it (Shiny replaces the img element,
+  // so the new plot shows as soon as it is drawn).
+  function hideStale(el) {
+    var im = el.querySelector("img");
+    if (im) im.style.visibility = "hidden";
+  }
+  // Shiny reuses the img element for the new plot: show it again once the
+  // new image has loaded (or shortly after, if the source did not change).
+  function showNew(e) {
+    var im = e.target && e.target.querySelector && e.target.querySelector("img");
+    if (!im || im.style.visibility !== "hidden") return;
+    var done = false, show = function () { if (!done) { done = true; im.style.visibility = ""; } };
+    im.addEventListener("load", show, {once: true});
+    setTimeout(show, 600);
+  }
+  if (window.jQuery) window.jQuery(document).on("shiny:value", showNew);
   function nudge(el) {
     if (window.jQuery) window.jQuery(el).trigger("resize");
     window.dispatchEvent(new Event("resize"));
   }
   function fig3Height(w, nTraj, nArms) {
-    var colW = Math.min(330, w / Math.max(1, nTraj));
-    return Math.round(250 + 1.7 * colW + Math.max(1, nArms) * (1.05 * colW + 200));
+    var cap = nTraj <= 2 ? 140 : 240;          // FIG3_FEW_CAP : FIG3_PANEL_CAP
+    var colW = Math.min(cap, w / Math.max(1, nTraj));
+    return Math.round(320 + 1.7 * colW + Math.max(1, nArms) * (1.05 * colW + 200));
   }
   function applyFig3(id) {
     var s = fig3[id], el = document.getElementById(id);
@@ -27,8 +46,10 @@
     var h = fig3Height(w, s.n_traj, s.n_arms);
     var wPx = (w > avail ? w + "px" : "100%"), hPx = h + "px";
     if (el.style.width !== wPx || el.style.height !== hPx) {
+      if (s.fresh && el.style.height) hideStale(el);
       el.style.width = wPx; el.style.height = hPx; nudge(el);
     }
+    s.fresh = false;                          // size applied for this message
     fig3Cue(el.parentElement);
   }
   // Scroll cue of the Summary figure: classes on .fig3-wrap while part of the
@@ -56,9 +77,13 @@
       var el = document.getElementById(m.id);
       if (!el) return;
       var px = m.px + "px";
-      if (el.style.height !== px) { el.style.height = px; nudge(el); }
+      if (el.style.height !== px) {
+        if (el.style.height) hideStale(el);
+        el.style.height = px; nudge(el);
+      }
     });
     Shiny.addCustomMessageHandler("cyclo-fig3-size", function (m) {
+      m.fresh = true;                         // new content: hide the old image on resize
       fig3[m.id] = m;
       applyFig3(m.id);
       var el = document.getElementById(m.id);
@@ -70,7 +95,12 @@
   }
   if (window.Shiny && Shiny.addCustomMessageHandler) register();
   else document.addEventListener("DOMContentLoaded", register);
-  // Tabs and full-screen cards change the available width.
-  if (window.jQuery) window.jQuery(document).on("shown.bs.tab", function () { setTimeout(applyAll, 0); });
+  // Tabs and full-screen cards change the available width. On a tab change
+  // the size is set synchronously, before Shiny measures the newly shown
+  // outputs (its own "shown" handler defers the measurement), so the first
+  // render is already at the final size and the plot never jumps.
+  if (window.jQuery) window.jQuery(document).on("shown.bs.tab", function () {
+    applyAll(); setTimeout(applyAll, 0);
+  });
   window.addEventListener("resize", function () { setTimeout(applyAll, 0); });
 })();

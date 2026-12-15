@@ -400,8 +400,10 @@ prepare_clone_data <- function(data,
 #'   \code{clone_id}, \code{patient_alias},
 #'   \code{treatment}, \code{timepoint}, \code{n}, \code{n_tcells_tp},
 #'   \code{perc}, \code{k}. Pass it to
-#'   \code{\link{prepare_clone_data}} before modeling. Treatment arms are
-#'   \code{arm_A} (the natural reference) through \code{arm_D}; trajectory
+#'   \code{\link{prepare_clone_data}} before modeling. Treatment arms have
+#'   generic names \code{Control} (the reference; pass
+#'   \code{treatment_ref = "Control"}), \code{Drug A}, \code{Drug B} and
+#'   \code{Combination}; trajectory
 #'   labels are \code{"Traj 1"} to \code{"Traj 6"}. For
 #'   \code{type = "continuous"}, a data frame with columns \code{unit_id},
 #'   \code{subject_id}, \code{treatment}, \code{week}, \code{volume},

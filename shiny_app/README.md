@@ -7,7 +7,7 @@ totals, or Gaussian linear mixed models for continuous measurements. T-cell clon
 tracked during cancer immunotherapy are the motivating application; any long-format
 table of counts out of sample totals, or of continuous measurements, over time fits
 the same framework. The bundled example data are
-**synthetic** (the package's `example_trajectories.csv`, arms `arm_A` to `arm_D`).
+**synthetic** (the package's `example_trajectories.csv`, arms with generic names `Control` (the reference), `Drug A`, `Drug B` and `Combination`).
 
 ## How to run
 
@@ -58,11 +58,18 @@ In navigation order:
    failed. With "Upload file" selected and no file yet, Overview
    shows an empty-state card with the expected columns and a template download; after a
    settings change, a warning with a **Refit** button.
-2. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
+2. **Summary table**: a heatmap of the primary test (trajectory by arm; each tile prints
+   and marks one P value under the significance rule: the slope term for the
+   continuous-time model, the smallest week term for difference-in-differences), with a model toggle (continuous-time or
+   difference-in-differences) and PNG download; click a tile to open that trajectory in
+   Explore. Below it, one row per trajectory (pattern, unit counts, and per arm the slope
+   odds ratio with its interval, P value, agreement tag and the change-over-time omnibus
+   P value); CSV, XLSX or LaTeX tabular, which also carry the level-and-shape omnibus P.
+3. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
    below. It has an arm subset, a log-scale switch and PNG (300 dpi) or PDF downloads.
-3. **Explore a trajectory**, with four sub-tabs:
+4. **Explore a trajectory**, with four sub-tabs:
    - *Fits*: both model fits (coloured by arm; solid line for continuous-time, dashed
      line with weekly points for difference-in-differences) and the marginal means,
      with a log-scale switch (on by default).
@@ -72,36 +79,32 @@ In navigation order:
      marginal means and effects tables, each with a CSV download.
    - *Diagnostics*: convergence and random-effect sizes, warnings raised while fitting,
      and the design check for the trajectory.
-4. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
+5. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
    every trajectory, with agreement tags.
-5. **Summary table**: a heatmap of the primary test (trajectory by arm; each tile prints
-   and marks one P value under the significance rule: the slope term for the
-   continuous-time model, the smallest week term for difference-in-differences), with a model toggle (continuous-time or
-   difference-in-differences) and PNG download; click a tile to open that trajectory in
-   Explore. Below it, one row per trajectory (pattern, unit counts, and per arm the slope
-   odds ratio with its interval, P value, agreement tag and the change-over-time omnibus
-   P value); CSV, XLSX or LaTeX tabular, which also carry the level-and-shape omnibus P.
 6. **Data**: the validation summary, design checks and the prepared data.
 7. **Export**: a ZIP bundle, an XLSX workbook, `reproduce.R` and a methods paragraph.
 8. **About**: the models, the inference and the limitations.
 
 Each Explore sub-tab and the Summary figure have a collapsed "How to read this" card,
 and info icons explain the main settings. The navigation bar holds the tabs on one row at
-1200px and wider and collapses to a menu button below that. A dark-mode switch sits in it:
+1200px and wider and collapses to a menu button below that. Every tab opens at its top (`www/nav_scroll.js`), also after a heatmap click or the Overview button. A dark-mode switch sits in the navigation bar:
 plots and tables follow it, downloads are always light. Arms with recognised
 checkpoint-blockade codes (`aCTLA-4`, `aPD1`, `aPD-1 (naive)`, `Combination`) get
-readable labels and fixed Okabe-Ito colours; any other arm, such as the example's `arm_A`
-to `arm_D`, keeps its name and takes a colour from `hcl.colors(n, "Dark 3")`, the same in
-every plot and table. In dark mode only, the reference grey #4D4D4D becomes #9A9A9A,
+readable labels and fixed Okabe-Ito colours, and so do the synthetic examples' generic arms
+(`Control` grey, `Drug A` green, `Drug B` blue, `Combination` orange, as in the Overview
+pipeline diagram); any other arm keeps its name and takes a colour from
+`hcl.colors(n, "Dark 3")`, the same in every plot and table. In dark mode only, the reference grey #4D4D4D becomes #9A9A9A,
 because #4D4D4D has a contrast of about 1.9:1 on the dark background.
 
 ## Data and settings
 
 The sidebar is grouped into collapsible sections: **Data** (source, data structure and
 outcome type for uploads, column mapping), **Trajectories** (exclude labels, fit a subset),
-**Transform** (Gaussian outcomes only), **References** (reference arm and week),
-**Random effects** and **Inference** (significance rule). The **Refit** button is pinned at
-its top: every dataset fits automatically once it is ready (the example from the precomputed
+**Transform** (shown for Gaussian outcomes only), **Reference arm and week** and
+**Random effects**; only Data is open at first. The **Significance rule** sits below the
+sections, then the status block and **Download all (ZIP)** (shown once a fit exists).
+Trajectories, Reference arm and week, and the column mapping are hidden until a file is
+loaded. The **Refit** button is pinned at the top, under the sidebar title: every dataset fits automatically once it is ready (the example from the precomputed
 cache when the settings match, otherwise live), and Refit applies later setting changes. A Refit press on "Upload file" with no file loaded
 only shows a notice.
 
@@ -127,11 +130,12 @@ bundled synthetic example (nested data), or from the synthetic subject-level dem
 timepoints, arms, trajectories, rows dropped as excluded labels, and any warnings or
 errors) appears on the Data tab.
 
-**Reference arm and baseline.** The sidebar's References section sets the reference arm (every effect is
+**Reference arm and baseline.** The sidebar's Reference arm and week section sets the reference arm (every effect is
 relative to it) and the reference week (the difference-in-differences model measures
-change from that week; the slopes do not depend on it). The default reference arm is an
-anti-CTLA-4 arm when one is recognised by name, otherwise the first arm in natural order
-(`arm_A` on the example). The default reference week is the first timepoint. A trajectory
+change from that week; the slopes do not depend on it). The default reference arm is a
+control arm when one is recognised by name (control, ctrl, placebo, vehicle, untreated;
+`Control` on the example), else an anti-CTLA-4 arm when one is recognised by name,
+otherwise the first arm in natural order. The default reference week is the first timepoint. A trajectory
 subset and excluded labels can also be chosen there.
 
 ## Two data structures
@@ -168,7 +172,7 @@ hidden for Gaussian fits.
 ## Significance rule
 
 By default, effects versus the reference arm are flagged with Holm adjustment within each
-model and trajectory. The sidebar's Inference section can switch to unadjusted (raw) P values; every plot,
+model and trajectory. The sidebar's Significance rule can switch to unadjusted (raw) P values; every plot,
 tag, table and export follows the choice. Tables of all pairwise contrasts (slopes and
 difference-in-differences) keep the Tukey adjustment from emmeans, and their headers say
 so. Confidence intervals are unadjusted 95% Wald intervals.
@@ -195,7 +199,7 @@ at most every 2 minutes and the server closes any session that has reported noth
 
 `data/example_fit.rds` holds the fit of the synthetic example so that the first load
 runs no model fits. It is used only when its content key matches the live data key
-(reference `arm_A`, reference week 0, subject random effect kept); any other setting fits
+(reference `Control`, reference week 0, subject random effect kept); any other setting fits
 live. Regenerate it after changing `cyclotraj` or the statistics code:
 
 ```sh

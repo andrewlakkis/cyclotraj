@@ -29,7 +29,7 @@ k2 <- make_data_key(prep, FALSE, extra = list(NULL, "gaussian", "log", 1,
                                                re_opts_clean(list(trt_time = TRUE))))
 ok(!identical(k1, k2), "data key changes with the random-effect settings")
 ex <- load_example_fit("shiny_app/data/example_fit.rds")
-bprep <- cyclotraj::prepare_clone_data(cyclotraj::read_example_data(), treatment_ref = "arm_A")
+bprep <- cyclotraj::prepare_clone_data(cyclotraj::read_example_data(), treatment_ref = "Control")
 ok(identical(make_data_key(bprep, FALSE), ex$key), "binomial example key still matches the precomputed fit")
 
 ## RE options map onto cyclotraj arguments
@@ -138,7 +138,11 @@ shiny::testServer(app, {
     ok(isTRUE(r), sprintf("gaussian: %s renders (%s)", o, if (isTRUE(r)) "ok" else r))
   }
   ok(grepl("joint F test", output[["explore-joint_note"]], ignore.case = TRUE), "joint-test note names the F test")
-  ok(grepl("continuous outcome", output[["fit-status"]]$html), "sidebar status names the continuous outcome")
+  # The status block stays short (one line per item, so Download all fits a
+  # 768 px screen); the continuous outcome shows as the Transform section.
+  ok(grepl("units, [0-9]+ subjects, [0-9]+ arms", output[["fit-status"]]$html) &&
+     grepl("unit and subject intercepts", output[["fit-status"]]$html),
+     "sidebar status: counts and the short random-effects label")
   ok(grepl("Explore results", output[["overview-cta"]]$html), "gaussian: Overview CTA reads Explore results")
   ok(grepl("Satterthwaite", paste(settings_lines(data$settings(), a, "holm"), collapse = " ")),
      "settings mention the F test")

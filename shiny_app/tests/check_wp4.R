@@ -12,11 +12,11 @@ ok <- function(cond, msg) {
 }
 res <- load_example_fit("shiny_app/data/example_fit.rds")$analysis
 ref <- levels(res$data$treatment)[1]
-want <- c("arm_A", "arm_B", "arm_C", "arm_D")
+want <- c("Control", "Combination", "Drug A", "Drug B")
 
 ## ---- 1. arm display order ------------------------------------------------------------
 ok(identical(arm_display_order(levels(res$data$treatment), ref), want),
-   "display order: reference, then other arms in natural order")
+   "display order: reference, then Combination (fixed order), then other arms in natural order")
 ## the fixed order for the recognised checkpoint-blockade codes (ARM_MAP)
 icb <- c("aCTLA-4", "Combination", "aPD1", "aPD-1 (naive)")
 ok(identical(arm_display_order(rev(icb), "aCTLA-4"), icb),
@@ -26,7 +26,7 @@ ok(identical(arm_display_order(c("Zeta", "Arm 10", "Combination", "Arm 2", "aPD1
    "display order: unknown arms last, in natural order")
 ok(identical(arm_display_order(icb, "aPD1"), c("aPD1", "Combination", "aPD-1 (naive)", "aCTLA-4")),
    "display order: another reference arm comes first")
-ok(identical(levels(res$data$treatment), c("arm_A", "arm_B", "arm_C", "arm_D")),
+ok(identical(levels(res$data$treatment), c("Control", "Drug A", "Drug B", "Combination")),
    "model factor levels are unchanged (display only)")
 ok(identical(unname(arm_choices(levels(res$data$treatment)[-1], ref)), want[-1]), "selector choices in display order")
 hd <- heatmap_df(res, "continuous", "pkg", "holm")
@@ -61,7 +61,7 @@ e3 <- res$effects[res$effects$trajectory == "Traj 2", , drop = FALSE]
 ok(!any(apply_rule(e3[e3$model == "did", ], "holm")$sig), "Traj 2 DiD has no Holm-significant week (test case)")
 for (nm in c("did_week", "forest", "across")) {
   p <- switch(nm, did_week = plot_did_by_week(e3, ref, "holm"), forest = plot_forest_vs_ref(e3, ref, "holm"),
-              across = plot_arm_across(res, "arm_C", "holm"))
+              across = plot_arm_across(res, "Drug B", "holm"))
   sl <- Filter(function(l) "shape" %in% names(l$mapping) || "alpha" %in% names(l$mapping), p$layers)
   ok(length(sl) >= 2 && all(vapply(sl, function(l) isTRUE(l$show.legend), logical(1))),
      sprintf("%s: significance layers force their legend keys", nm))
@@ -108,6 +108,10 @@ for (cs in cases)
   ok(identical(default_reference_arm(cs[[1]]), cs[[2]]),
      sprintf("default reference for {%s} is %s", paste(cs[[1]], collapse = ", "), cs[[2]]))
 ok(default_reference_arm(c("Zeta", "Arm 2", "Arm 10")) == "Arm 2", "no CTLA-4 arm: first in natural order")
+ok(default_reference_arm(c("Drug A", "Combination", "Control", "Drug B")) == "Control",
+   "a control arm is the default reference (example arms)")
+ok(default_reference_arm(c("Ipi", "Placebo")) == "Placebo" && default_reference_arm(c("b", "ctrl")) == "ctrl",
+   "control synonyms (placebo, ctrl) win over anti-CTLA-4 and natural order")
 ok(default_reference_arm(c("ipi_combo", "B")) == "B", "partial matches are not synonyms")
 
 ## ---- 7. removed parameters --------------------------------------------------------------
@@ -117,15 +121,15 @@ ok(identical(names(formals(slopes_reactable)), c("df", "dark")) &&
 ## ---- 8 and 9: testServer ------------------------------------------------------------------
 renamed <- subj
 # relabel the synthetic arms with codes that exercise the reference-arm synonyms
-renamed$treatment <- c(arm_A = "Ipi", arm_B = "PD1 naive", arm_C = "Pembro",
-                       arm_D = "Combo")[subj$treatment]
+renamed$treatment <- c(Control = "Ipi", `Drug A` = "PD1 naive", `Drug B` = "Pembro",
+                       Combination = "Combo")[subj$treatment]
 tf <- tempfile(fileext = ".csv"); utils::write.csv(renamed, tf, row.names = FALSE)
 app <- shiny::shinyAppDir("shiny_app")
 shiny::testServer(app, {
   session$flushReact()
   ok(identical(export$downloads_disabled(), FALSE), "example: downloads enabled")
-  session$setInputs(`across-arm` = "arm_C", `figure3-arms` = "arm_C")
-  ok(isTRUE(tryCatch({ output[["across-forest"]]; TRUE }, error = function(e) FALSE)), "across renders arm_C")
+  session$setInputs(`across-arm` = "Drug B", `figure3-arms` = "Drug B")
+  ok(isTRUE(tryCatch({ output[["across-forest"]]; TRUE }, error = function(e) FALSE)), "across renders Drug B")
 
   ## upload with other arm names: Ipi is the default reference; stale selections recover
   session$setInputs(`data-source` = "upload", `data-structure` = "subject",
@@ -136,7 +140,7 @@ shiny::testServer(app, {
   a <- analysis()
   ok(identical(levels(a$data$treatment)[1], "Ipi"), "upload fitted with reference Ipi")
   fr <- tryCatch(output[["across-forest"]], error = function(e) e)
-  ok(!inherits(fr, "error") && grepl("Combo", fr$alt), "stale Across arm (arm_C) falls back to a valid arm")
+  ok(!inherits(fr, "error") && grepl("Combo", fr$alt), "stale Across arm (Drug B) falls back to a valid arm")
   ok(!inherits(tryCatch(output[["figure3-plot"]], error = function(e) e), "error"),
      "stale Figure 3 arm selection falls back to every arm")
   dc <- data$design()
