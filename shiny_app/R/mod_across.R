@@ -1,14 +1,14 @@
 # =============================================================================
-# Across-trajectories tab: one arm's slope effect in every trajectory.
+# Across-clusters tab: one arm's slope effect in every cluster.
 # Definitions only.
 # =============================================================================
 
 mod_across_ui <- function(id) {
   ns <- shiny::NS(id)
-  bslib::nav_panel("Across trajectories", icon = fontawesome::fa("layer-group"), value = "across",
+  bslib::nav_panel("Across clusters", icon = fontawesome::fa("layer-group"), value = "across",
     fit_gated(ns, bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("layer-group", a11y = "deco"),
-                         " How does one arm act across trajectories?"),
+                         " How does one arm act across clusters?"),
       bslib::card_body(
         controls_row(shiny::uiOutput(ns("arm_ui"))),
         shiny::uiOutput(ns("caption")),

@@ -31,9 +31,9 @@ ok(identical(pd[c("aPD1", "Combination")], pl[c("aPD1", "Combination")]) && pl[[
    "other arm colours identical in both modes")
 
 ## ---- every plot builder works in dark mode -------------------------------------
-tr1 <- res$trajectories[["Traj 1"]]
-sub1 <- droplevels(res$data[res$data$trajectory == "Traj 1", ])
-e1 <- res$effects[res$effects$trajectory == "Traj 1", ]
+tr1 <- res$trajectories[["Cluster 1"]]
+sub1 <- droplevels(res$data[res$data$trajectory == "Cluster 1", ])
+e1 <- res$effects[res$effects$trajectory == "Cluster 1", ]
 plots <- list(
   heatmap = plot_omnibus_heatmap(res, "did", "int", "holm", dark = TRUE),
   fit_cont = plot_fit(sub1, tr1$continuous, "c", dark = TRUE, log_y = TRUE),
@@ -62,11 +62,11 @@ ok(identical(levels(sig_factor(TRUE, "raw")), c("Unadjusted P < 0.05", "Not sign
 
 ## ---- alt text --------------------------------------------------------------------
 for (ty in ALT_TYPES) {
-  a <- plot_alt_text(ty, res, "Traj 1", "holm", arm = "Combination")
+  a <- plot_alt_text(ty, res, "Cluster 1", "holm", arm = "Combination")
   ok(is.character(a) && length(a) == 1 && nchar(a) > 20 && !has_dash(a) && grepl("[.]$", a),
      sprintf("alt text '%s': %s", ty, a))
 }
-af <- plot_alt_text("forest", res, "Traj 1", "holm")
+af <- plot_alt_text("forest", res, "Cluster 1", "holm")
 ok(grepl("Control \\(reference\\)", af) && grepl("Combination", af) &&
    grepl("Holm", af), "forest alt names the reference, the significant arms and Holm")
 
@@ -87,7 +87,7 @@ for (st in c("nested", "subject")) {
 }
 ok(identical(unname(FIELD_LABELS[c("clone", "patient", "treatment", "total", "trajectory")]),
    c("Unit (e.g. clone)", "Subject (e.g. patient)", "Arm (treatment group)",
-     "Total (denominator)", "Trajectory (optional)")), "generic mapping labels")
+     "Total (denominator)", "Cluster (optional)")), "generic mapping labels")
 
 ## ---- tables: names and Inf columns ---------------------------------------------------
 ok(ncol(drop_inf_cols(data.frame(a = 1:2, df = c(Inf, Inf)))) == 1, "df = Inf columns are hidden")
@@ -153,14 +153,14 @@ shiny::testServer(app, {
   ok(isTRUE(tryCatch({ output[["explore-fit_cont"]]; output[["explore-emm"]]; TRUE },
                      error = function(e) FALSE)), "log-scale y renders")
 
-  ## heatmap click on the Traj 3 tile
+  ## heatmap click on the Cluster 3 tile
   d <- heatmap_df(analysis(), "continuous", "int", "holm")
-  yi <- match("Traj 3", levels(d$trajectory))
+  yi <- match("Cluster 3", levels(d$trajectory))
   session$setInputs(`summary-hm_click` = list(x = 1, y = yi))
-  ok(identical(explore$traj(), "Traj 3"), "heatmap click on Traj 3 selects Traj 3 in Explore")
-  ok(identical(summary_tab$jump()$trajectory, "Traj 3"), "heatmap click sets the jump request")
+  ok(identical(explore$traj(), "Cluster 3"), "heatmap click on Cluster 3 selects Cluster 3 in Explore")
+  ok(identical(summary_tab$jump()$trajectory, "Cluster 3"), "heatmap click sets the jump request")
   session$setInputs(`summary-hm_click` = list(x = 1, y = 99))
-  ok(identical(explore$traj(), "Traj 3"), "click outside the tiles changes nothing")
+  ok(identical(explore$traj(), "Cluster 3"), "click outside the tiles changes nothing")
   session$setInputs(dark_mode = "light")
   ok(isTRUE(tryCatch({ output[["summary-heatmap"]]; TRUE }, error = function(e) FALSE)),
      "light mode renders again")
@@ -185,18 +185,19 @@ ok(grepl('src="pipeline.svg"', ov_html, fixed = TRUE) && grepl('alt="Pipeline in
    "Overview UI shows the schematic with alt text")
 ok(!grepl("Reading this|Omnibus test", ov_html), "Overview UI has no 'Reading this' panel or omnibus toggle")
 ok(!grepl("ov-step", ov_html), "Overview UI has no numbered step row (the schematic is numbered)")
-ok(any(grepl("run separately for each trajectory", sch, fixed = TRUE)) &&
-   !any(grepl("each group (or trajectory)", sch, fixed = TRUE)),
-   "schematic bracket says trajectory, not group")
+ok(any(grepl("run separately for each cluster", sch, fixed = TRUE)) &&
+   !any(grepl("each group (or trajectory)", sch, fixed = TRUE)) &&
+   !any(grepl("trajector", sch, ignore.case = TRUE)),
+   "schematic bracket says cluster, not group or trajectory")
 ok(!any(grepl("group", grep("^[^%]", sch, value = TRUE), fixed = TRUE)) &&
    any(grepl("Test arm differences", sch, fixed = TRUE)) && any(grepl("\\fSb arm}", sch, fixed = TRUE)),
    "schematic says arm, not group (column, panel 3 title, caption)")
 ok(!grepl("P = |p = |p < ", ov_html), "Overview UI shows no P values")
 ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD, OVERVIEW_TRAJ)), "Overview text has no em/en dashes")
-ok(grepl("A trajectory is a group of units", ov_html, fixed = TRUE), "Overview says what a trajectory is")
-ok(grepl("clustering method such as", ov_html, fixed = TRUE) &&
+ok(grepl("A cluster is a group of units", ov_html, fixed = TRUE), "Overview says what a cluster is")
+ok(grepl("A cluster is a group of units that change in a similar way over time, for example the trajectories found by", ov_html, fixed = TRUE) &&
    grepl('href="https://doi.org/10.1016/j.ccell.2024.08.007"', ov_html, fixed = TRUE) &&
-   grepl("Cyclone</a>;", ov_html, fixed = TRUE), "Overview explains Cyclone with a link to its paper")
+   grepl("Cyclone</a>. Each cluster is analyzed separately", ov_html, fixed = TRUE), "Overview explains Cyclone with a link to its paper")
 ok(grepl("observed subjects", fits_help_text("subject")) && grepl("typical subject,", fits_help_text("subject")) &&
    grepl("observed units", fits_help_text("nested")), "Fits help names subjects or units by the data")
 sb_html <- as.character(mod_data_ui("data"))

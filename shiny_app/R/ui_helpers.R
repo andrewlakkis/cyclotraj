@@ -2,29 +2,31 @@
 # Small shared UI builders. Definitions only.
 # =============================================================================
 
-# Dismissible list of trajectories that could not be fitted (NULL if none).
+# Dismissible list of clusters that could not be fitted (NULL if none).
 failed_notice <- function(res) {
   f <- res$failed
   if (is.null(f) || !nrow(f)) return(NULL)
   shiny::div(class = "alert alert-warning alert-dismissible fade show mb-2", role = "status",
     shiny::tags$b(fontawesome::fa("triangle-exclamation", a11y = "deco"),
-                  sprintf(" %d trajectory(ies) could not be fitted and are excluded:", nrow(f))),
+                  sprintf(" %d %s could not be fitted and %s excluded:", nrow(f),
+                          if (nrow(f) == 1) "cluster" else "clusters", if (nrow(f) == 1) "is" else "are")),
     shiny::tags$ul(class = "mb-0", lapply(seq_len(nrow(f)), function(i)
-      shiny::tags$li(shiny::tags$b(f$trajectory[i]), ": ", f$reason[i]))),
+      shiny::tags$li(shiny::tags$b(cluster_label(f$trajectory[i])), ": ", f$reason[i]))),
     shiny::tags$button(type = "button", class = "btn-close", `data-bs-dismiss` = "alert",
                        `aria-label` = "Close"))
 }
 
-# Verdict chips for one trajectory from agreement tags. `bad_models` names the
-# models of the trajectory that failed lme4's convergence checks ("continuous",
+# Verdict chips for one cluster from agreement tags. `bad_models` names the
+# models of the cluster that failed lme4's convergence checks ("continuous",
 # "did"); `converged = FALSE` without it means every model. A chip whose tag
 # rests on a non-converged model (tag_unconverged()) is drawn as an outline
 # with a warning tooltip, so it does not read as a settled result; chips
 # decided by a converged model stay solid.
-# Each chip is a short plain-words phrase relative to the reference, in the
-# Across tab's words, e.g. "Drug A falls behind Control (slope model only)" or
-# "Combination gains on Control by week 6 (DiD model only)"; `eff` (the
-# trajectory's effects_vs_ref() rows) supplies that week, the first one where
+# Each chip is a short plain-words phrase giving the direction relative to the
+# reference, in the Across tab's words, e.g. "Drug A declines relative to
+# Control (slope model only)" or "Combination rises relative to Control by
+# week 6 (DiD model only)", with no good or bad judgment; `eff` (the
+# cluster's effects_vs_ref() rows) supplies that week, the first one where
 # the DiD effect is significant. When both models find a difference but in
 # opposite directions (a transient spike on a falling slope), the chip says so.
 # Returns list(text, icon, tip); the tooltip spells out both readings.
@@ -41,17 +43,18 @@ verdict_info <- function(arm, tag, direction, eff = NULL, rule = "holm", ref = N
       if (nrow(e)) wk <- min(e$time)
     }
   }
-  by_wk <- if (is.na(wk)) "" else paste(" by week", format(wk))
+  by_wk <- if (is.na(wk)) "" else paste(" by", tu()$pt, format(wk))
   # Worded relative to the reference arm, never as absolute motion: an arm that
-  # "falls behind" may still rise (just more slowly than the reference). The
-  # verbs match the Across tab ("gains on" / "falls behind").
+  # "declines relative to" the reference may still rise (just more slowly than
+  # the reference). The verbs match the Across tab ("rises relative to" /
+  # "declines relative to").
   r <- if (is.null(ref)) "the reference" else arm_label(ref)
-  verb <- function(u) if (u) "gains on" else "falls behind"
+  verb <- function(u) if (u) "rises relative to" else "declines relative to"
   slope_txt <- function(u) sprintf("%s %s", verb(u), r)
   did_txt <- function(u) sprintf("%s %s%s", verb(u), r, by_wk)
   slope_s <- sprintf("over time it %s than %s.", if (up) "rises faster (or falls more slowly)"
                      else "falls faster (or rises more slowly)", r)
-  did_s <- sprintf("since the reference week it changed %s than %s.",
+  did_s <- sprintf("since the reference %s it changed %s than %s.", tu()$pt,
                    if (d_up) "more upward (or less downward)" else "more downward (or less upward)", r)
   cap1 <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
   slope_tip <- cap1(slope_s); did_tip <- cap1(did_s)
@@ -106,14 +109,14 @@ verdict_chips <- function(tags, ref, rule, converged = TRUE, bad_models = NULL, 
   shiny::tagList(
     shiny::tags$b(sprintf("Differs from %s (", arm_label(ref)),
       if (identical(rule, "raw")) rule_txt else
-        shiny::span(class = "th-tip", title = TIPS$holm, rule_txt, .noWS = "outside"),
+        shiny::span(class = "th-tip", title = tu_sub(TIPS$holm), rule_txt, .noWS = "outside"),
       sprintf(" P < 0.05%s):", conv_txt),
       .noWS = c("after-begin", "before-end")),
     info_tip(TIPS$tags),
     shiny::br(), chips)
 }
 
-# Badge shown when any model of the trajectory failed lme4's convergence checks
+# Badge shown when any model of the cluster failed lme4's convergence checks
 # (diagnostics `converged`, recomputed by fix_diagnostics()); the full note is
 # in an info tooltip. NULL when every model converged.
 convergence_badge <- function(dg) {
@@ -138,7 +141,7 @@ convergence_note_ui <- function(res, dagger = FALSE) {
     info_tip(TIPS$convergence))
 }
 
-# Warning badges of one trajectory, side by side (NULL when there are none).
+# Warning badges of one cluster, side by side (NULL when there are none).
 trajectory_badges <- function(dg) {
   b <- list(convergence_badge(dg), patient_re_badge(dg))
   b <- b[!vapply(b, is.null, logical(1))]
@@ -146,7 +149,7 @@ trajectory_badges <- function(dg) {
   shiny::div(class = "d-flex flex-wrap gap-1 mt-1", b)
 }
 
-# Note shown when any fit of the trajectory has a near-zero patient variance:
+# Note shown when any fit of the cluster has a near-zero patient variance:
 # a neutral info badge (not a warning: with few subjects per arm this is
 # expected), with the full note in an info tooltip. The subtle info classes
 # follow the light/dark theme.
@@ -162,8 +165,9 @@ patient_re_badge <- function(dg) {
 
 # Info icon with a one-sentence tooltip; keyboard focusable, labelled for
 # screen readers (the icon itself is decorative).
-info_tip <- function(text, placement = "auto") {
-  bslib::tooltip(
+info_tip <- function(text, placement = "auto", id = NULL) {
+  if (is.character(text)) text <- tu_sub(text)   # unit placeholders ({pt}, ...)
+  bslib::tooltip(id = id,
     shiny::tags$span(class = "info-tip ms-1", tabindex = "0", role = "img",
                      `aria-label` = text, fontawesome::fa("circle-info", a11y = "deco")),
     text, placement = placement)
@@ -185,25 +189,31 @@ controls_row <- function(...) {
 }
 
 TIPS <- list(
-  sig_rule = "Holm adjusts the P values of each model and trajectory together, so that testing several arms and weeks does not inflate false positives; Unadjusted uses raw P values.",
+  time_unit = "The unit of the timepoint values (guessed from the column name). Labels only: nothing is rescaled, so day-coded time gives effects per day.",
+  sig_rule = "Holm adjusts the P values of each model and cluster together, so that testing several arms and timepoints does not inflate false positives; Unadjusted uses raw P values.",
   omnibus = "Joint test of an arm's treatment-by-time terms versus the reference.",
   sensitivity = "Refits every model without the subject random intercept, to check whether conclusions depend on it.",
   structure = "Choose nested when many units are tracked within each subject, or one series per subject when each subject has a single measurement series.",
-  ref_week = "The difference-in-differences (DiD) model measures change from this timepoint, so its effects read week t versus this week.",
+  ref_week = "The difference-in-differences (DiD) model measures change from this timepoint, so its effects read {pt} t versus this {pt}.",
   # Jargon, one sentence each (header tooltips and info icons).
-  holm = "Holm-adjusted P: corrected for testing several arms (and weeks) within the same model and trajectory; this is the primary test.",
+  holm = "Holm-adjusted P: corrected for testing several arms (and {pts}) within the same model and cluster; this is the primary test.",
   tukey = "Tukey-adjusted P: corrected for comparing every pair of arms.",
-  or_week = "Odds ratio per week: how much faster the arm's odds change each week than the reference arm's (1 = same rate).",
-  ror = "Ratio of odds ratios: the arm's change in odds from the reference week, divided by the reference arm's change (1 = same change).",
+  or_week = "Odds ratio per {unit}: how much faster the arm's odds change each {unit} than the reference arm's (1 = same rate).",
+  ror = "Ratio of odds ratios: the arm's change in odds from the reference {pt}, divided by the reference arm's change (1 = same change).",
   joint_wald = "Joint (omnibus) Wald test: one test of all of an arm's treatment-by-time terms at once; secondary to the Holm-adjusted 1-df tests.",
   tags = "Which model finds a difference: slope = continuous-time model, DiD = difference-in-differences model, both = both models.",
   fits = "Model-based frequency of a typical unit over time in each arm, from both models, with 95% confidence bands.",
-  effects = "How much faster each arm changes than the reference arm, overall (slope) and at each week (difference-in-differences).",
-  tables = "Every numeric result for this trajectory, with a CSV download of the table shown.",
+  # continuous outcomes (Explore swaps it in, fits_tip()): not a frequency
+  fits_gauss = "Modeled outcome of a typical unit over time in each arm, on the model scale, from both models, with 95% confidence bands.",
+  effects = "How much faster each arm changes than the reference arm, overall (slope) and at each timepoint (difference-in-differences).",
+  tables = "Every numeric result for this cluster, with a CSV download of the table shown.",
   convergence = "lme4 flagged this fit in its convergence checks, so its estimates and P values may be unreliable.",
-  diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this trajectory. Converged is recomputed: a 'boundary (singular) fit' message alone is not a convergence failure.",
-  figure3 = "Row A: observed series and model means by arm. Row B: how much more each arm changed since the reference week than the reference arm did (1, or 0 for differences, = the same change)."
+  diagnostics = "Convergence, random-effect sizes, warnings raised while fitting, and the design check for this cluster. Converged is recomputed: a 'boundary (singular) fit' message alone is not a convergence failure.",
+  figure3 = "Row A: observed series and model means by arm. Row B: how much more each arm changed since the reference timepoint than the reference arm did (1, or 0 for differences, = the same change)."
 )
+
+# Tooltip of the Explore Fits tab for the analysis' family.
+fits_tip <- function(gauss = FALSE) if (isTRUE(gauss)) TIPS$fits_gauss else TIPS$fits
 
 about_panel <- function() {
   shiny::tagList(
@@ -217,41 +227,43 @@ about_panel <- function() {
       "T-cell clones within patients during cancer immunotherapy",
       "(the motivating application) or mice within patient-derived xenograft models;",
       "flow cytometry proportions or",
-      "other counts tracked over time fit the same framework. A trajectory is a group of",
-      "units with a similar shape over time, for example from clustering; without a",
-      "trajectory column the whole dataset is one trajectory. The bundled example data are",
+      "other counts tracked over time fit the same framework. A cluster is a group of",
+      "units that change in a similar way over time, for example from a clustering step.",
+      "Each cluster is analyzed separately; without a cluster column, all units are",
+      "analyzed together. The bundled example data are",
       "synthetic, with generic arm names."),
     shiny::h5("Models"),
-    shiny::p("Within each trajectory the app fits two binomial generalized linear mixed",
+    shiny::p("Within each cluster the app fits two binomial generalized linear mixed",
       "models with a logit link (or linear mixed models for continuous outcomes). The",
       "response is the count out of the sample total, so samples sequenced more deeply",
-      "carry more weight. The reference arm and reference week are set in the sidebar;",
+      "carry more weight. The reference arm and reference ", tu_span("pt"), " are set in the sidebar;",
       "after a settings change, press Refit."),
     shiny::p(shiny::tags$b("Random effects."), "With units nested in subjects, each model",
       "has random intercepts for unit and for subject; with one series per subject, only a",
       "subject intercept is fitted. A sidebar switch refits without the subject intercept",
       "as a sensitivity check."),
     shiny::p(shiny::tags$b("Continuous-time model:"), "time is numeric; the treatment by",
-      "time interaction is each arm's odds ratio per week relative to the reference arm."),
+      "time interaction is each arm's odds ratio per ", tu_span("unit"), " relative to the reference arm."),
     shiny::p(shiny::tags$b("Difference-in-differences (DiD) model:"), "time is a factor; the",
       "treatment by timepoint interaction is how much more an arm changes from the",
-      "reference week to week t than the reference arm does (a ratio of odds ratios)."),
+      "reference ", tu_span("pt"), " to ", tu_span("pt"), " t than the reference arm does (a ratio of odds ratios)."),
     shiny::p(shiny::tags$b("Reading the two together."), "Agreement between the models",
       "indicates a steady trend; a difference found by only one model points to",
       "non-linear dynamics, such as a transient spike (difference-in-differences only)",
-      "or a gradual drift that no single week shows (slope only). The Summary table's",
+      "or a gradual drift that no single ", tu_span("pt"), " shows (slope only). The Summary table's",
       "Tag column (both, slope only, DiD only) and the Explore result labels record this."),
     shiny::h5("Inference"),
     shiny::p("Effects versus the reference arm are the interaction coefficients, with Wald",
       "z tests and unadjusted 95% confidence intervals. By default significance uses",
-      "Holm adjustment within each model and trajectory (on the example, 3 slope terms",
-      "and 9 difference-in-differences terms per trajectory).",
+      "Holm adjustment within each model and cluster (on the example, 3 slope terms",
+      "and 9 difference-in-differences terms per cluster).",
       "The sidebar can switch to unadjusted P values. Tables of all pairwise contrasts",
       "keep the Tukey adjustment from emmeans and say so in their headers."),
     shiny::p(shiny::tags$b("Joint Wald test (secondary)."), "The omnibus test asks whether an arm",
       "changes differently over time than the reference, using its treatment-by-time interaction terms",
       "(df 1 continuous, 3 difference-in-differences on the example). The Explore tables",
-      "also give a level-and-shape version that adds the reference-week difference (df 2 and 4)."),
+      "also give a level-and-shape version that adds the difference at the reference ",
+      tu_span("pt"), " (df 2 and 4)."),
     shiny::p(shiny::tags$b("Fitted curves."), "Curves and marginal means describe a typical",
       "unit (random effects set to 0), with pointwise 95% confidence intervals."),
     shiny::h5("Continuous outcomes"),
@@ -268,7 +280,7 @@ about_panel <- function() {
       "in the example). The subject variance is often estimated at or near 0 in such",
       "designs (see Explore, Diagnostics), so Wald inference on the treatment by time",
       "terms may be anti-conservative; a cluster-robust or small-sample correction has",
-      "not been applied. When trajectories are formed by clustering the same data that",
+      "not been applied. When clusters are formed by clustering the same data that",
       "are then tested, differences between arms can be overstated. Counts must be raw",
       "counts out of a total: percentages entered as counts misstate precision, and the",
       "app warns when the data look like percentages."),

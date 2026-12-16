@@ -55,7 +55,7 @@ check_design(enrich_analysis(res), "binomial nested", "nested")
 
 ## ---- binomial, nested with the subject term dropped -------------------------------------
 bprep <- cyclotraj::prepare_clone_data(cyclotraj::read_example_data(), treatment_ref = "Control")
-b1 <- bprep[bprep$trajectory == "Traj 1", , drop = FALSE]; b1$trajectory <- droplevels(b1$trajectory)
+b1 <- bprep[bprep$trajectory == "Cluster 1", , drop = FALSE]; b1$trajectory <- droplevels(b1$trajectory)
 check_design(enrich_analysis(safe_run_analysis(b1, drop_patient = TRUE)),
              "binomial nested, subject dropped", "nested", has_subject = FALSE)
 

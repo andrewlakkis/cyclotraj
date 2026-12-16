@@ -275,8 +275,8 @@ ok(identical(re_words("(1 | clone_id) + (1 | patient_id)"), "Intercepts for unit
 ok(all(grepl("^OR ", fd$labels$label[fd$labels$sig])), "slope cell labels say OR: 'OR 0.95/wk'")
 hd1 <- as.character(p_all[[1]]$facet$params$labeller(data.frame(trajectory = names(res$trajectories)))[[1]])
 ok(all(lengths(strsplit(hd1, "\n", fixed = TRUE)) <= 3) &&
-   all(grepl("^Traj [0-9]+: (contracting|peak\u00a0wk\u00a0[0-9]+)\n[0-9]+ units \\([0-9]+\u00a0ref(erence|\\.)\\)$", hd1)),
-   "column headers: two short lines, 'Traj 3: peak wk 9' and '104 units (24 ref.)'")
+   all(grepl("^Cluster [0-9]+: (contracting|peak\u00a0wk\u00a0[0-9]+)\n[0-9]+ units \\([0-9]+\u00a0ref(erence|\\.)\\)$", hd1)),
+   "column headers: two short lines, 'Cluster 3: peak wk 9' and '104 units (24 ref.)'")
 hd_narrow <- as.character(plot_figure3(res, "holm", width_px = 900)[[1]]$facet$params$labeller(
   data.frame(trajectory = names(res$trajectories)))[[1]])
 ok(all(lengths(strsplit(hd_narrow, "\n", fixed = TRUE)) <= 3) && all(grepl("ref.)", hd_narrow, fixed = TRUE)),
@@ -288,12 +288,12 @@ ok(identical(fig3_axis_title("ratio", 0, 400), "Ratio of geometric-mean fold cha
 ok(fig3_height_px(888, 1, 3) <= 1300 && fig3_height_px(1500, 1, 3) == fig3_height_px(888, 1, 3),
    "1 trajectory: compact figure at any width")
 res_nc <- res
-res_nc$diagnostics$converged[res_nc$diagnostics$trajectory == "Traj 2" &
+res_nc$diagnostics$converged[res_nc$diagnostics$trajectory == "Cluster 2" &
                              res_nc$diagnostics$model == "continuous"] <- FALSE
 res_nc$convergence <- NULL
 p_nc <- plot_figure3(res_nc, "holm")
-hd_nc <- as.character(p_nc[[1]]$facet$params$labeller(data.frame(trajectory = "Traj 2"))[[1]])
-ok(grepl("^Traj 2†", hd_nc) && grepl("† Not converged", p_nc$patches$annotation$caption),
+hd_nc <- as.character(p_nc[[1]]$facet$params$labeller(data.frame(trajectory = "Cluster 2"))[[1]])
+ok(grepl("^Cluster 2†", hd_nc) && grepl("† Not converged", p_nc$patches$annotation$caption),
    "the caption's dagger note is matched by a dagger on the trajectory header")
 for (nm in c("fig3", "fit")) {
   pl <- if (nm == "fig3") p_all[[1]] else plot_fit(sub_d, tr$did, "f", log_y = TRUE)

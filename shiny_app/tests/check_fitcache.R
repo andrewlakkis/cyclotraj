@@ -53,7 +53,7 @@ rt <- routes(safe_run_analysis(prep("Drug B"), FALSE))
 ok(rt[["hit"]] == 6 && rt[["fit"]] == 0, "switching back is a cache hit")
 
 ## a trajectory subset reuses cached fits
-rt <- routes(safe_run_analysis(prep("Drug B", trajectories = c("Traj 2", "Traj 5")), FALSE))
+rt <- routes(safe_run_analysis(prep("Drug B", trajectories = c("Cluster 2", "Cluster 5")), FALSE))
 ok(rt[["hit"]] == 2 && rt[["fit"]] == 0, "trajectory subset reuses cached fits")
 
 ## a different model (patient random effect dropped) is fitted, not derived

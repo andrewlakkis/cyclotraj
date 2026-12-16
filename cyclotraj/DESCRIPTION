@@ -1,6 +1,6 @@
 Package: cyclotraj
 Title: Mixed Models for Treatment Effects on Nested Longitudinal Data
-Version: 0.3.0.9001
+Version: 0.3.0.9002
 Authors@R:
     person("Andrew", "Lakkis", email = "Andrew.Lakkis@pennmedicine.upenn.edu",
            role = c("aut", "cre"))

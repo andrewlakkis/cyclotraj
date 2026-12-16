@@ -116,13 +116,13 @@ raw <- read_example_data()        # bundled synthetic example, 500 units x 4 tim
 res <- run_clone_analysis(raw, treatment_ref = "Control")
 
 results_table(res)                # one row per group x arm x model: df, chisq, P
-tr <- res$trajectories[["Traj 3"]]
+tr <- res$trajectories[["Cluster 3"]]
 tr$joint_wald                     # omnibus test, both parameterizations
 tr$slopes                         # Tukey-adjusted pairwise slope contrasts
 ```
 
 The example is simulated so the two time encodings disagree somewhere, because
-that disagreement is the point. In group `Traj 3`, `Combination` is given a transient
+that disagreement is the point. In group `Cluster 3`, `Combination` is given a transient
 one-timepoint spike at week 3. The difference-in-differences model, which
 estimates each timepoint separately, localizes it decisively. The continuous-time
 model has to express the same effect as a slope, which averages a one-timepoint
@@ -130,11 +130,11 @@ spike over the whole follow-up, so it registers the effect far more weakly on th
 same data:
 
 ```
-Traj 3   continuous   Combination   chisq = 12.0    P = 0.0025
-Traj 3   did          Combination   chisq = 62.9    P = 7.3e-13
+Cluster 3   continuous   Combination   chisq = 12.0    P = 0.0025
+Cluster 3   did          Combination   chisq = 62.9    P = 7.3e-13
 ```
 
-Group `Traj 2` is simulated with no treatment effect at all, and nothing in it
+Group `Cluster 2` is simulated with no treatment effect at all, and nothing in it
 reaches significance in either model, which is the behaviour you want to be able
 to confirm on data where you know the truth.
 
@@ -142,7 +142,7 @@ Lower-level control, one group at a time:
 
 ```r
 d  <- prepare_clone_data(raw, treatment_ref = "Control")   # validate + standardize
-d1 <- d[d$trajectory == "Traj 1", ]
+d1 <- d[d$trajectory == "Cluster 1", ]
 
 m_cont <- fit_continuous(d1)
 m_did  <- fit_did(d1)
@@ -297,10 +297,10 @@ an unknown `treatment_ref`, plus a custom column mapping on a data frame with
 unrelated column names. The model tests go past "the code runs". Because the
 example data are simulated from known parameters, they assert *recovery*: that
 `slope_contrasts()` returns the simulated slope gap of 0.145 logits per week in
-`Traj 1` while leaving a planted 0.015 gap non-significant, and that the DiD
-coefficients in `Traj 4` put the step at the weeks it was simulated at (0 at
+`Cluster 1` while leaving a planted 0.015 gap non-significant, and that the DiD
+coefficients in `Cluster 4` put the step at the weeks it was simulated at (0 at
 week 3, then 0.80 and 0.95) rather than spreading it. They also assert
-*calibration*: in `Traj 2`, the group generated with no treatment effect at all,
+*calibration*: in `Cluster 2`, the group generated with no treatment effect at all,
 every omnibus test and every difference-in-differences contrast is
 non-significant. The joint Wald degrees of freedom (1 continuous and 3 DiD by default, 2 and 4
 with `include_baseline = TRUE`), the Gaussian joint *F*-test degrees of freedom

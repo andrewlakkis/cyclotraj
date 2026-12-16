@@ -54,17 +54,17 @@ cv <- convergence_table(ex)
 ok(nrow(cv) == 6 && all(cv$converged) && !any(cv$failed) &&
    !length(nonconverged_trajectories(ex)),
    "example: every trajectory converged (singular fits count as converged)")
-fake <- ex; fake$diagnostics$converged[fake$diagnostics$trajectory == "Traj 4" &
+fake <- ex; fake$diagnostics$converged[fake$diagnostics$trajectory == "Cluster 4" &
                                        fake$diagnostics$model == "did"] <- FALSE
-fake$failed <- data.frame(trajectory = "Traj 9", reason = "x", stringsAsFactors = FALSE)
+fake$failed <- data.frame(trajectory = "Cluster 9", reason = "x", stringsAsFactors = FALSE)
 cvf <- convergence_table(fake)
 # the precomputed fit stores its convergence table; rebuild it for the edited copy
 fake$convergence <- cvf
-ok(identical(nonconverged_trajectories(fake), "Traj 4") &&
-   identical(cvf$models[cvf$trajectory == "Traj 4"], "did") &&
-   isTRUE(cvf$failed[cvf$trajectory == "Traj 9"]) && !cvf$converged[cvf$trajectory == "Traj 9"],
+ok(identical(nonconverged_trajectories(fake), "Cluster 4") &&
+   identical(cvf$models[cvf$trajectory == "Cluster 4"], "did") &&
+   isTRUE(cvf$failed[cvf$trajectory == "Cluster 9"]) && !cvf$converged[cvf$trajectory == "Cluster 9"],
    "convergence_table: non-converged model named, failed trajectory flagged")
-ok(identical(nonconverged_trajectories(fake[setdiff(names(fake), "convergence")]), "Traj 4"),
+ok(identical(nonconverged_trajectories(fake[setdiff(names(fake), "convergence")]), "Cluster 4"),
    "nonconverged_trajectories works without a stored convergence table")
 
 raw <- utils::read.csv("shiny_app/data/example_subject_level.csv", stringsAsFactors = FALSE)
@@ -96,17 +96,18 @@ v_cont <- html(verdict_chips(vt2, "Control", "holm", bad_models = "continuous"))
 ok(lengths(regmatches(v_cont, gregexpr("chip-unconverged", v_cont))) == 1 &&
    grepl("continuous-time fit not converged", v_cont),
    "continuous-time fit not converged: only the slope chip is dashed")
-ok(identical(n_trajectories(1), "1 trajectory") && identical(n_trajectories(6), "6 trajectories"),
-   "trajectory count is singular for one")
+ok(identical(n_trajectories(1), "1 cluster") && identical(n_trajectories(6), "6 clusters") &&
+   identical(n_trajectories(1, "all"), "All units"),
+   "cluster count is singular for one; no cluster column reads All units")
 DAG <- "\u2020"
 ok(identical(nonconverged_note(ex), "") && is.null(convergence_note_ui(ex)),
    "example: no convergence note")
 fk <- ex; fk$diagnostics <- fake$diagnostics; fk$convergence <- convergence_table(fk)
-ok(identical(nonconverged_note(fk), "Not converged: Traj 4 (difference-in-differences fit)"),
+ok(identical(nonconverged_note(fk), "Not converged: Cluster 4 (difference-in-differences fit)"),
    "note names the trajectory and the model")
 st_f <- summary_table(fk, "holm")
-ok(identical(st_f$not_converged[st_f$trajectory == "Traj 4"], "difference-in-differences") &&
-   all(st_f$not_converged[st_f$trajectory != "Traj 4"] == ""),
+ok(identical(st_f$not_converged[st_f$trajectory == "Cluster 4"], "difference-in-differences") &&
+   all(st_f$not_converged[st_f$trajectory != "Cluster 4"] == ""),
    "summary table: not_converged column names the failed model")
 ok("not_converged" %in% names(summary_display(st_f)), "downloads keep the not_converged column")
 ok(!grepl("dagger", latex_tabular(summary_table(ex, "holm")), fixed = TRUE), "converged: no dagger in the LaTeX table")
@@ -114,15 +115,15 @@ rt_html <- function(st) as.character(htmltools::renderTags(summary_reactable(st)
 ok(grepl(DAG, rt_html(st_f), fixed = TRUE) && !grepl(DAG, rt_html(summary_table(ex, "holm")), fixed = TRUE),
    "summary table: dagger iff a fit did not converge")
 hd <- heatmap_df(fk, "did"); hc <- heatmap_df(fk, "continuous")
-ok(all(hd$unconv == (as.character(hd$trajectory) == "Traj 4")) && !any(hc$unconv),
+ok(all(hd$unconv == (as.character(hd$trajectory) == "Cluster 4")) && !any(hc$unconv),
    "heatmap: only the non-converged model's tiles are flagged")
 ok(all(grepl(DAG, hd$lab[hd$unconv], fixed = TRUE)) && !any(grepl(DAG, hd$lab[!hd$unconv], fixed = TRUE)),
    "heatmap: flagged tiles carry the dagger")
-ok(grepl("Not converged: Traj 4", plot_omnibus_heatmap(fk, "did")$labels$caption) &&
+ok(grepl("Not converged: Cluster 4", plot_omnibus_heatmap(fk, "did")$labels$caption) &&
    !grepl("Not converged", plot_omnibus_heatmap(fk, "continuous")$labels$caption),
    "heatmap caption names the non-converged trajectory for that model only")
 cap_of <- function(p) p$patches$annotation$caption
-ok(grepl("Not converged: Traj 4", cap_of(plot_figure3(fk, "holm"))) &&
+ok(grepl("Not converged: Cluster 4", cap_of(plot_figure3(fk, "holm"))) &&
    !grepl("Not converged", cap_of(plot_figure3(ex, "holm"))),
    "Summary figure caption names non-converged fits")
 ## the subject demo (its continuous-time fit is the one lme4 flags)
@@ -151,7 +152,7 @@ shiny::testServer(app, {
   a <- analysis()
   ok(is.data.frame(a$convergence) && all(a$convergence$converged),
      "precomputed example gets a convergence table from the fit module")
-  session$setInputs(`explore-traj` = "Traj 1")
+  session$setInputs(`explore-traj` = "Cluster 1")
   ok(!grepl("Not converged", output[["explore-badge"]]$html %||% "") &&
      !grepl("not converged", output[["explore-verdict"]]$html %||% "") &&
      !grepl("Not converged", output[["across-caption"]]$html %||% "") &&
@@ -170,7 +171,8 @@ shiny::testServer(app, {
   ok(identical(grepl("not converged", verdict), !conv), "verdict qualified iff a model did not converge")
   ok(identical(grepl("Not converged", across), !conv), "Across note shown iff a model did not converge")
   ok(identical(grepl("1 not converged", status), !conv), "sidebar status counts non-converged trajectories")
-  ok(grepl("1 trajectory", status) && !grepl("1 trajectories", status), "sidebar: '1 trajectory', singular")
+  ok(grepl("All units", status) && !grepl("1 cluster", status),
+     "sidebar: no cluster column reads 'All units', not '1 cluster'")
   ok(identical(grepl("Not converged", output[["summary-conv_note"]]$html %||% ""), !conv),
      "Summary table note shown iff a model did not converge")
   ok(identical(grepl("Not converged", output[["figure3-caption"]]$html %||% ""), !conv),
@@ -185,15 +187,16 @@ ok(all(UPLOAD_ACCEPT %in% c(".csv", ".tsv", ".txt", ".xlsx", ".xls")) &&
    all(c("csv", "tsv", "txt", "xlsx", "xls") %in% sub(".", "", UPLOAD_ACCEPT, fixed = TRUE)),
    "accepted extensions match read_upload()")
 ## the Trajectories filter is its own sidebar section, not inside References
-ok(grepl('data-value="traj"', ui_html, fixed = TRUE), "Trajectories sidebar section exists")
+ok(grepl('data-value="traj"', ui_html, fixed = TRUE), "Clusters sidebar section exists")
 refs <- regmatches(ui_html, regexpr('data-value="refs".*?data-value="re"', ui_html))
 ok(length(refs) == 1 && !grepl("traj_ui", refs), "reference section no longer holds the trajectory filter")
 ## sidebar layout: only Data open; the reference section is named for what it sets;
 ## Transform shown only for continuous outcomes; empty-upload sections hidden;
 ## the significance rule sits outside the sections; Download all needs a fit
 item_tag <- function(v) regmatches(ui_html, regexpr(sprintf('<div[^>]*data-value="%s"[^>]*>', v), ui_html))
-ok(grepl("Reference arm and week", ui_html, fixed = TRUE) && !grepl(">References<", ui_html, fixed = TRUE),
-   "sidebar section is named 'Reference arm and week'")
+ok(grepl('Reference arm and <span class="tu-word" data-tu="pt">week</span>', ui_html, fixed = TRUE) &&
+     !grepl(">References<", ui_html, fixed = TRUE),
+   "sidebar section is named 'Reference arm and week' (the unit word follows the time unit)")
 ok(!grepl("Not used for count data", ui_html, fixed = TRUE) &&
    grepl("continuous_example", item_tag("transform"), fixed = TRUE),
    "Transform section is hidden (not explained) for count data")

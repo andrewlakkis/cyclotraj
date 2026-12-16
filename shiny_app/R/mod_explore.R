@@ -1,6 +1,6 @@
 # =============================================================================
-# Explore-a-trajectory tab. Four sub-tabs: Fits, Effects, Tables, Diagnostics.
-# Definitions only. Returns list(traj): the selected trajectory (reactive).
+# Explore-a-cluster tab. Four sub-tabs: Fits, Effects, Tables, Diagnostics.
+# Definitions only. Returns list(traj): the selected cluster (reactive).
 # =============================================================================
 
 EXPLORE_TABLES <- c("Joint Wald tests (omnibus, secondary)" = "omnibus",
@@ -12,7 +12,7 @@ EXPLORE_TABLES <- c("Joint Wald tests (omnibus, secondary)" = "omnibus",
 # Fits help sentence; the noun follows the data (units, or subjects when each
 # subject has one series).
 fits_help_text <- function(structure = "nested") sprintf(paste(
-  "Thin lines are observed %s; the coloured line and band are the fit for a typical %s,",
+  "Thin lines are observed %s; the colored line and band are the fit for a typical %s,",
   "solid for continuous-time and dashed for difference-in-differences, and disagreement",
   "between them means non-linear dynamics."),
   unit_noun(structure, 2), unit_noun(structure, 1))
@@ -20,22 +20,23 @@ fits_help_text <- function(structure = "nested") sprintf(paste(
 mod_explore_ui <- function(id) {
   ns <- shiny::NS(id)
   dl <- function(nm, label = "CSV") shiny::downloadButton(ns(nm), label, class = "btn-sm")
-  tab_title <- function(label, tip) shiny::tagList(label, info_tip(tip))
+  tab_title <- function(label, tip, id = NULL) shiny::tagList(label, info_tip(tip, id = id))
   tbl_panel <- function(value, ...) shiny::conditionalPanel(
     sprintf("input.tbl_which == '%s'", value), ns = ns, ...)
-  bslib::nav_panel("Explore a trajectory", icon = fontawesome::fa("magnifying-glass-chart"),
+  bslib::nav_panel("Explore a cluster", icon = fontawesome::fa("magnifying-glass-chart"),
     value = "explore",
     fit_gated(ns,
     shiny::uiOutput(ns("failed")),
+    shiny::uiOutput(ns("ne_note")),
     bslib::card(class = "explore-verdict-card",
       bslib::card_body(shiny::uiOutput(ns("verdict")), shiny::uiOutput(ns("badge")),
                        class = "py-2", fillable = FALSE)),
-    # The trajectory picker sits in the tab header (right of the sub-tabs), and
+    # The cluster picker sits in the tab header (right of the sub-tabs), and
     # the header is sticky (app.css .explore-card), so both stay in view on
     # long pages.
     htmltools::tagAppendAttributes(class = "explore-card", bslib::navset_card_tab(
       id = ns("subtab"), full_screen = TRUE,
-      bslib::nav_panel(tab_title("Fits", TIPS$fits), value = "fits",
+      bslib::nav_panel(tab_title("Fits", TIPS$fits, ns("fits_tip")), value = "fits",
         icon = fontawesome::fa("chart-area"),
         how_to_read(
           # The noun follows the data: units, or subjects with one series each.
@@ -57,22 +58,22 @@ mod_explore_ui <- function(id) {
         icon = fontawesome::fa("arrows-left-right-to-line"),
         how_to_read(
           shiny::p("Each point compares one arm with the reference, with a 95% CI: right of",
-            "the dashed line (forest) or above it (by week) means a faster rise (or slower fall) than the reference. Filled",
+            "the dashed line (forest) or above it (by ", tu_span("pt"), ") means a faster rise (or slower fall) than the reference. Filled",
             "points are significant under the sidebar rule.")),
         bslib::layout_columns(col_widths = c(12, 12), fill = FALSE,
           fixed_plot(ns("forest"), 420),
           fixed_plot(ns("did_week"), 340)),
         shiny::div(class = "d-flex flex-wrap gap-2 mb-2",
-          dl("dl_forest", "Forest (PNG)"), dl("dl_did_week", "DiD effect by week (PNG)")),
+          dl("dl_forest", "Forest (PNG)"), dl("dl_did_week", shiny::span("DiD effect by ", tu_span("pt"), " (PNG)"))),
         shiny::h6(class = "mt-2", "Continuous-time: each arm versus the reference"),
         reactable::reactableOutput(ns("tbl_slopes_ref")), shiny::div(dl("dl_slopes_ref")),
-        shiny::h6(class = "mt-3", "Difference-in-differences: each arm versus the reference, by week"),
+        shiny::h6(class = "mt-3", "Difference-in-differences: each arm versus the reference, by ", tu_span("pt")),
         reactable::reactableOutput(ns("tbl_did")), shiny::div(dl("dl_did"))),
       bslib::nav_panel(tab_title("Tables", TIPS$tables), value = "tables",
         icon = fontawesome::fa("table"),
         how_to_read(
           shiny::p("P (raw) is unadjusted, P (Holm) is adjusted within this model and",
-            "trajectory, and P (Tukey) over all pairs of arms."),
+            "cluster, and P (Tukey) over all pairs of arms."),
           shiny::p("Joint tests of each arm's time terms; see About.")),
         controls_row(
           shiny::selectInput(ns("tbl_which"), "Table", EXPLORE_TABLES, width = "340px"),
@@ -85,14 +86,14 @@ mod_explore_ui <- function(id) {
         tbl_panel("slopes",
           shiny::div(class = "small text-muted mb-1",
             "Continuous-time model, emtrends pairwise contrasts oriented as arm minus",
-            "comparison arm; rows versus the reference come first. Effect per week of one arm",
+            "comparison arm; rows versus the reference come first. Effect per ", tu_span("unit"), " of one arm",
             "relative to the other (odds ratio for counts; ratio or difference in slope for",
             "continuous measurements)."),
           reactable::reactableOutput(ns("tbl_slopes"))),
         tbl_panel("did_all",
           shiny::div(class = "small text-muted mb-1",
-            "Contrast of contrasts from emmeans: change between two weeks in one arm minus",
-            "the same change in another arm, Tukey-adjusted within each week pair."),
+            "Contrast of contrasts from emmeans: change between two ", tu_span("pts"), " in one arm minus",
+            "the same change in another arm, Tukey-adjusted within each ", tu_span("pt"), " pair."),
           reactable::reactableOutput(ns("tbl_did_all"))),
         tbl_panel("emm",
           shiny::div(class = "small text-muted mb-1",
@@ -137,6 +138,13 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
                             else if (subject()) SUBJECT_FREQ_YLAB else FREQ_YLAB)
     emm_ylab <- shiny::reactive(if (gauss()) emm_scale_label(res()$data) else ylab())
     output$joint_note <- shiny::renderText(joint_note(res_family(res()), res()))
+    # The Fits tab tooltip follows the family: a continuous outcome is not a
+    # frequency.
+    shiny::observe({
+      txt <- fits_tip(isTRUE(tryCatch(gauss(), error = function(e) FALSE)))
+      bslib::update_tooltip("fits_tip", txt)
+      session$sendCustomMessage("cyclo-tip-aria", list(id = session$ns("fits_tip"), text = txt))
+    })
     # Table picker wording follows the family (joint F tests for Gaussian fits).
     shiny::observeEvent(gauss(), {
       ch <- EXPLORE_TABLES
@@ -164,24 +172,24 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       av <- available(); r <- res()
       # Compact, one line: it sits in the sticky tab header.
       note <- function(txt) shiny::span(class = "small text-muted", txt)
-      if (!length(av)) return(note("No trajectory could be fitted."))
+      if (!length(av)) return(note("No cluster could be fitted."))
       if (!"trajectory" %in% names(r$data))
-        return(note(label_tip("One trajectory",
-          "No trajectory column; the whole dataset is analysed as one trajectory.")))
+        return(note(label_tip(ALL_UNITS_LABEL,
+          "No cluster column; all units are analyzed together.")))
       cur <- shiny::isolate(selected())
       shiny::div(class = "explore-traj-row",
         shiny::tags$label(class = "form-label fw-bold mb-0", `for` = ns("traj"),
-                          fontawesome::fa("chart-line", a11y = "deco"), " Trajectory"),
+                          fontawesome::fa("chart-line", a11y = "deco"), " Cluster"),
         shiny::selectInput(ns("traj"), NULL, av, width = "11rem", selectize = FALSE,
                            selected = if (isTRUE(cur %in% av)) cur else av[1]),
         if (nrow(r$failed)) info_tip(sprintf(
-          "Not fitted, so not listed: %s.", paste(r$failed$trajectory, collapse = ", "))))
+          "Not fitted, so not listed: %s.", paste(cluster_label(r$failed$trajectory), collapse = ", "))))
     })
 
     cur_traj <- shiny::reactive({
       av <- available()
       shiny::req(length(av) > 0)
-      if (identical(av, "all")) return("all")   # no trajectory column, no selector
+      if (identical(av, "all")) return("all")   # no cluster column, no selector
       v <- selected()
       if (is.null(v)) return(av[1])
       shiny::req(v %in% av)
@@ -202,7 +210,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     })
     tkey <- function() list(fit$key(), cur_traj(), dark())
 
-    # Models of this trajectory that failed lme4's convergence checks: chips
+    # Models of this cluster that failed lme4's convergence checks: chips
     # resting on them are drawn as outlines and a warning badge is shown.
     bad_models <- shiny::reactive({
       d <- diag()
@@ -214,6 +222,9 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       verdict_chips(tags, ref(), rule(), bad_models = bad_models(), eff = eff())
     })
     output$badge <- shiny::renderUI(trajectory_badges(diag()))
+    # Estimates that cannot be estimated in this cluster (complete
+    # separation, empty or constant cells, or the generic guard).
+    output$ne_note <- shiny::renderUI(not_estimable_note(eff(), tr()))
 
     # ---- plots: builders take `dark`; downloads always use the light version ----
     b_cont <- function(dk) plot_fit(sub_data(), tr()$continuous, "Continuous-time fit",
@@ -252,7 +263,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     output$did_week <- shiny::renderPlot(b_week(dark()), res = 100, alt = alt("did_week")) |>
       shiny::bindCache(tkey(), "did_week", rule(), sizePolicy = exact_plot_size)
 
-    fname <- function(x) paste0(gsub("[^A-Za-z0-9]+", "_", cur_traj()), "_", x)
+    fname <- function(x) paste0(gsub("[^A-Za-z0-9]+", "_", cluster_label(cur_traj())), "_", x)
     png_dl <- function(name, build, w, h) shiny::downloadHandler(
       filename = function() fname(name),
       content = function(f) ggplot2::ggsave(f, build(), width = w, height = h, dpi = 150, bg = "white"))
@@ -270,8 +281,9 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     slopes_ref_df <- shiny::reactive(slopes_ref_table_df(eff(), ref()))
     did_df <- shiny::reactive(with_scale(did_ref_table_df(did_vs_ref(tr(), ref()), ref())))
     did_all_df <- shiny::reactive(did_all_table_df(tr()$did_contrasts,
-                                                   levels(tr()$did@frame$treatment), ref()))
-    emm_df <- shiny::reactive(emm_table_df(tr()$emmeans, ref()))
+                                                   levels(tr()$did@frame$treatment), ref(),
+                                                   est = did_contrast_estimable(tr())))
+    emm_df <- shiny::reactive(emm_table_df(tr()$emmeans, ref(), est = emm_estimable(tr())))
     effects_df <- shiny::reactive(effects_table_df(eff(), ref(), sc()))
 
     output$tbl_slopes_ref <- reactable::renderReactable(slopes_ref_reactable(slopes_ref_df(), dark(), sc()))
@@ -311,9 +323,37 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
         effects = "effects_vs_reference"), ".csv")),
       content = function(f) utils::write.csv(switch(which_tbl(),
         omnibus = wald_df(), slopes = export_names(slopes_vs_ref(tr(), ref()), res()),
-        did_all = as.data.frame(tr()$did_contrasts), emm = emm_df(),
+        did_all = did_contrasts_flagged(tr()), emm = unit_colnames(emm_df()),
         effects = export_names(eff(), res())), f, row.names = FALSE))
 
     list(traj = cur_traj)
   })
+}
+
+# Short note above the Explore cards when some estimates of the cluster are
+# not estimable: which arm-by-week cells caused it (from the fitted model's own
+# rows), that those rows show "not estimable", and that they are left out of
+# the Holm adjustment. NULL when everything is estimable.
+not_estimable_note <- function(eff, tr = NULL) {
+  if (is.null(eff) || !nrow(eff) || all(row_estimable(eff))) return(NULL)
+  cells <- if (is.null(tr)) NULL else
+    tryCatch(model_degenerate_cells(tr$did), error = function(e) NULL)
+  what <- c("all zero" = "all counts are 0", "all total" = "all counts equal the total",
+            "empty" = "no rows", "no variation" = "every value is the same")
+  cause <- if (!is.null(cells) && nrow(cells)) {
+    paste0(paste(sprintf("%s at %s %s (%s)", arm_label(cells$treatment), tu()$pt, cells$timepoint,
+                         unname(what[cells$kind])), collapse = "; "), ".",
+           if (any(cells$kind %in% c("all zero", "all total")))
+             paste(" With counts all at 0 (or all at the total) the model cannot estimate a",
+                   "change there (complete separation)."),
+           if (any(cells$kind == "no variation"))
+             " With no variation in a cell the model has nothing to compare there.")
+  } else "Some estimates or their standard errors are too large to be reliable."
+  n <- sum(!row_estimable(eff))
+  shiny::div(class = "alert alert-warning small py-2 px-3 mb-2", role = "status",
+    fontawesome::fa("triangle-exclamation", a11y = "deco"), " ",
+    shiny::tags$b("Not estimable: "), cause,
+    sprintf(paste(" %d %s shown as \"not estimable\" (no estimate, CI, or P) and",
+                  "left out of the Holm adjustment."),
+            n, if (n == 1) "estimate that depends on it is" else "estimates that depend on them are"))
 }

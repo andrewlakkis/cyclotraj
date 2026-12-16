@@ -10,9 +10,19 @@
   `drug_B` to `Control` (the reference), `Drug A` and `Drug B`, matching the
   count example. Only the labels change; every value is identical. Code that
   passed `treatment_ref = "ctrl"` should pass `treatment_ref = "Control"`.
+* The count example's group labels are renamed from `Traj 1` to `Traj 6` to
+  `Cluster 1` to `Cluster 6`. Only the labels change; every count is
+  identical. Code that selected `res$trajectories[["Traj 3"]]` should select
+  `res$trajectories[["Cluster 3"]]`. Function names and arguments are
+  unchanged.
 
 ## Shiny app
 
+* The app calls a group of units that change in a similar way a "cluster"
+  instead of a "trajectory" (tabs "Explore a cluster" and "Across clusters");
+  without a cluster column the single group reads "All units". Result labels
+  describe direction relative to the reference ("rises relative to Control",
+  "declines relative to Control") instead of "gains on" and "falls behind".
 * The sidebar is grouped into collapsible Data, Transform, References, Random
   effects and Inference sections, with the Fit models button pinned at the
   top (hidden for the default example source, which fits automatically).

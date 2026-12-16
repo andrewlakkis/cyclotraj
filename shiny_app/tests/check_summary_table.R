@@ -35,8 +35,8 @@ for (rule in c("holm", "raw")) {
 st <- summary_table(res, "holm")
 cols <- cols_of(summary_reactable(st))
 b <- bold_rows(cols[["p__Drug A"]])
-ok(!any(c("Traj 3", "Traj 5") %in% st$trajectory[b]) && "Traj 4" %in% st$trajectory[b],
-   "Drug A: 0.84 (Traj 3) and 0.088 (Traj 5) plain, Traj 4 (< 0.001) bold")
+ok(!any(c("Cluster 3", "Cluster 5") %in% st$trajectory[b]) && "Cluster 4" %in% st$trajectory[b],
+   "Drug A: 0.84 (Cluster 3) and 0.088 (Cluster 5) plain, Cluster 4 (< 0.001) bold")
 ok(!identical(bold_rows(cols[["p__Drug A"]]), bold_rows(cols[["p__Combination"]])),
    "Drug A and Combination columns no longer share one highlight pattern")
 # The factory binds its vector at call time, even when built in a loop.
@@ -77,9 +77,9 @@ for (rule in c("holm", "raw")) {
   }
 }
 t5 <- hc <- heatmap_df(res, "continuous", "int", "holm")
-t5 <- t5[t5$trajectory == "Traj 5" & t5$treatment == "Drug A", ]
+t5 <- t5[t5$trajectory == "Cluster 5" & t5$treatment == "Drug A", ]
 ok(!t5$sig && !grepl("0.044", t5$lab, fixed = TRUE) && grepl("P (Holm) = 0.088", t5$lab, fixed = TRUE),
-   "Traj 5 x Drug A prints P (Holm) = 0.088, unmarked (was raw 0.044 with no star)")
+   "Cluster 5 x Drug A prints P (Holm) = 0.088, unmarked (was raw 0.044 with no star)")
 ok(grepl("1-df Wald", plot_alt_text("heatmap", res, rule = "holm", model = "did", test = "int")),
    "heatmap alt text names the test the tiles show")
 
@@ -108,7 +108,7 @@ for (bg in c("#ffffff", "#f6f8f9", "#eaf2f1"))
 
 ## ---- (6) compact wide table --------------------------------------------------
 sticky <- names(cols)[vapply(cols, function(c) identical(c$sticky, "left"), logical(1))]
-ok(identical(sticky, "trajectory"), "only the Trajectory column is pinned")
+ok(identical(sticky, "cluster"), "only the Cluster column is pinned")
 ok(isFALSE(cols[["clones_ref"]]$show) && grepl("(ref.)", cols[["clones_total"]]$name, fixed = TRUE),
    "unit counts share one column on screen")
 ok(all(vapply(cols[grepl("^omni_int__", names(cols))], function(c) nchar(c$name) <= 22, logical(1))),

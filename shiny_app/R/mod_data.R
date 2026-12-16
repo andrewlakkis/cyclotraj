@@ -10,7 +10,7 @@
 FIELD_LABELS <- c(clone = "Unit (e.g. clone)", patient = "Subject (e.g. patient)",
                   treatment = "Arm (treatment group)", timepoint = "Timepoint",
                   count = "Count", total = "Total (denominator)",
-                  trajectory = "Trajectory (optional)",
+                  trajectory = "Cluster (optional)",
                   outcome = "Outcome (continuous)",
                   time_exact = "Exact time (optional, continuous model)")
 REQUIRED_FIELDS <- c("clone", "patient", "treatment", "timepoint", "count", "total")
@@ -92,9 +92,9 @@ mod_data_ui <- function(id) {
               shiny::uiOutput(ns("colmap_ui")),
               shiny::uiOutput(ns("colmap_msg")))))),
         shiny::uiOutput(ns("guard"))),
-      # Which trajectories are fitted: its own section, right after the data.
+      # Which clusters are fitted: its own section, right after the data.
       # Hidden while Upload has no file (nothing to list yet).
-      show_if(HAS_DATA_JS, bslib::accordion_panel("Trajectories", value = "traj",
+      show_if(HAS_DATA_JS, bslib::accordion_panel("Clusters", value = "traj",
         icon = fontawesome::fa("filter", a11y = "deco"),
         shiny::uiOutput(ns("traj_ui")))),
       # Continuous outcomes only: count data have no transform.
@@ -105,7 +105,8 @@ mod_data_ui <- function(id) {
         shiny::conditionalPanel(sprintf("input['%s'] == 'log'", ns("transform")),
           shiny::numericInput(ns("offset"), "Offset", value = 1, min = 0, step = 0.5,
                               width = "100%")))),
-      show_if(HAS_DATA_JS, bslib::accordion_panel("Reference arm and week", value = "refs",
+      show_if(HAS_DATA_JS, bslib::accordion_panel(
+        shiny::span("Reference arm and ", tu_span("pt")), value = "refs",
         icon = fontawesome::fa("crosshairs", a11y = "deco"),
         shiny::uiOutput(ns("ref_ui")),
         shiny::uiOutput(ns("ref_week_ui")))),
@@ -192,6 +193,7 @@ mod_data_server <- function(id) {
       function() rv()[[1]]   # NULL when at the default
     }
     h_ref <- hold("ref"); h_ref_week <- hold("ref_week"); h_traj_keep <- hold("traj_keep")
+    h_time_unit <- hold("time_unit")
     h_drop <- hold("drop_patient"); h_transform <- hold("transform"); h_offset <- hold("offset")
     h_re_s <- hold("re_subject_slope"); h_re_u <- hold("re_unit_slope"); h_re_t <- hold("re_trt_time")
 
@@ -348,6 +350,10 @@ mod_data_server <- function(id) {
         shiny::conditionalPanel(sprintf("input['%s'] != 'subject'", ns("structure")),
           sel("clone", c(base, "(none: one series per subject)" = "(none)"))),
         sel("patient", base), sel("treatment", base), sel("timepoint", base),
+        # The unit of the timepoint column, next to its mapping: labels only.
+        shiny::selectInput(ns("time_unit"), label_tip("Time unit", TIPS$time_unit),
+                           TIME_UNIT_CHOICES, selected = guess_time_unit(g$timepoint),
+                           width = "100%", selectize = FALSE),
         shiny::conditionalPanel(sprintf("!(%s)", is_g),
           sel("count", base), sel("total", base)),
         shiny::conditionalPanel(is_g,
@@ -402,6 +408,22 @@ mod_data_server <- function(id) {
       if (!is.null(r) && length(r) == 1 && r %in% v) r else default_ref()
     })
 
+    # ---- time unit -----------------------------------------------------------
+    # Bundled examples are in weeks. For an upload: the unit picked next to the
+    # timepoint mapping, else the guess from the mapped column's name. Changing
+    # the timepoint column re-guesses it. Labels only: never refits.
+    time_unit <- shiny::reactive({
+      if (!identical(source(), "upload")) return(DEFAULT_TIME_UNIT)
+      u <- h_time_unit()
+      if (!is.null(u) && u %in% TIME_UNIT_CHOICES) return(u)
+      guess_time_unit(cols()$timepoint)
+    })
+    shiny::observeEvent(input$c_timepoint, {
+      g <- guess_time_unit(input$c_timepoint)
+      if (!identical(shiny::isolate(input$time_unit), g))
+        shiny::updateSelectInput(session, "time_unit", selected = g)
+    }, ignoreInit = TRUE)
+
     # ---- reference timepoint -------------------------------------------------
     timepoint_values <- shiny::reactive({
       v <- suppressWarnings(as.numeric(as.character(col_values("timepoint"))))
@@ -413,8 +435,8 @@ mod_data_server <- function(id) {
       v <- timepoint_values()
       if (length(v) < 2) return(NULL)
       cur <- shiny::isolate(h_ref_week())
-      shiny::selectInput(ns("ref_week"), label_tip("Reference timepoint (baseline)", TIPS$ref_week),
-                         stats::setNames(v, paste("week", v)),
+      shiny::selectInput(ns("ref_week"), label_tip("Reference timepoint (baseline)", tu_sub(TIPS$ref_week, time_unit())),
+                         stats::setNames(v, paste(tu(time_unit())$pt, v)),
                          selected = if (isTRUE(cur %in% v)) cur else v[1])
     })
     ref_week <- shiny::reactive({
@@ -440,18 +462,18 @@ mod_data_server <- function(id) {
       epoch()
       lab <- traj_labels()
       if (!length(lab)) return(shiny::div(class = "small text-muted",
-        "No trajectory column: the whole dataset is one trajectory."))
+        "No cluster column: all units are analyzed together."))
       cur_ex <- shiny::isolate(traj_exclude())
       kept <- setdiff(lab, cur_ex)
       cur_keep <- intersect(shiny::isolate(h_traj_keep()), kept)
       shiny::tagList(
-        shiny::selectizeInput(ns("traj_exclude"), "Exclude trajectory labels", lab,
+        shiny::selectizeInput(ns("traj_exclude"), "Exclude cluster labels", lab,
                               selected = cur_ex, multiple = TRUE),
         shiny::selectizeInput(ns("traj_keep"),
-                              label_tip("Fit only these trajectories",
-                                        "Leave empty to fit every remaining trajectory."),
+                              label_tip("Fit only these clusters",
+                                        "Leave empty to fit every remaining cluster."),
                               kept, selected = cur_keep, multiple = TRUE,
-                              options = list(placeholder = "All trajectories")))
+                              options = list(placeholder = "All clusters")))
     })
     traj_keep <- shiny::reactive({
       k <- h_traj_keep()
@@ -476,9 +498,9 @@ mod_data_server <- function(id) {
                         ref_week = ref_week(), trajectories = traj_keep(),
                         family = family(), transform = transform(), offset = offset()),
         error = function(e) shiny::validate(shiny::need(FALSE,
-          paste("Data problem:", conditionMessage(e)))))
+          paste("Data problem:", app_wording(conditionMessage(e))))))
       shiny::validate(shiny::need(nrow(out) > 0,
-        "No rows left after preparing the data (all trajectories excluded?)."))
+        "No rows left after preparing the data (all clusters excluded?)."))
       out
     })
 
@@ -549,9 +571,10 @@ mod_data_server <- function(id) {
         " Synthetic data, not real subjects.",
         info_tip(sprintf(paste("Synthetic data (not real subjects): %s units nested in %s subjects",
                                "(about %s per subject), every subject carrying all %s arms, a continuous",
-                               "outcome measured weekly over weeks %s to %s, modelled on the log scale",
+                               "outcome measured %s over %s %s to %s, modeled on the log scale",
                                "by default."),
                          n_u, n_s, if (is.na(n_u)) NA else round(n_u / n_s), n_a,
+                         tu(time_unit())$adv, tu(time_unit())$pts,
                          if (is.null(wk)) "?" else wk[1], if (is.null(wk)) "?" else wk[2])))
     })
 
@@ -589,6 +612,7 @@ mod_data_server <- function(id) {
       cols = cols(), structure = structure(), treatment_ref = ref(),
       ref_week = ref_week(), trajectory_exclude = traj_exclude(),
       trajectories = traj_keep(), drop_patient = drop_patient(),
+      time_unit = time_unit(),
       guard = guard(), family = family(),
       transform = if (family() == "gaussian") transform() else NULL,
       offset = if (family() == "gaussian") offset() else NULL,
@@ -640,7 +664,7 @@ mod_data_server <- function(id) {
            subjects = nlevels(droplevels(p$patient_id)),
            timepoints = length(unique(p$timepoint_num)),
            arms = nlevels(droplevels(p$treatment)),
-           trajectories = length(trajectory_levels(p)),
+           trajectories = if ("trajectory" %in% names(p)) length(trajectory_levels(p)) else ALL_UNITS_LABEL,
            dropped_excluded = dropped, subject = structure() == "subject",
            messages = msgs)
     })
@@ -650,6 +674,7 @@ mod_data_server <- function(id) {
          structure_input = structure_in,
          drop_patient = drop_patient, design = design, no_clone = no_clone,
          structure = structure, ref_week = ref_week, settings = settings,
+         time_unit = time_unit,
          family = family, re_opts = re_opts, epoch = shiny::reactive(epoch()),
          fit_click = shiny::reactive(fit_n()))
   })
@@ -709,6 +734,8 @@ mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NU
           shiny::span(class = "cell-ellipsis", title = v, v))
       if ("patient_id" %in% names(d))
         cols$patient_id <- reactable::colDef(name = "subject_id")
+      if ("trajectory" %in% names(d))
+        cols$trajectory <- reactable::colDef(name = "cluster")
       # Headers wrap at spaces only: each column is at least as wide as its
       # header's longest word, so identifiers such as timepoint_num stay whole,
       # and long headers take two lines at most.

@@ -6,7 +6,7 @@
 # Generic template columns (all recognised by guess_columns()).
 TEMPLATE_NAMES <- c(clone = "unit", patient = "subject", treatment = "arm",
                     timepoint = "timepoint", count = "count", total = "total",
-                    trajectory = "trajectory")
+                    trajectory = "cluster")
 
 # Template rows: two units per arm from the bundled synthetic example (nested),
 # or two subjects per arm from the synthetic subject-level demo.
@@ -34,7 +34,7 @@ template_df <- function(structure = "nested") {
   out <- data.frame(unit = unname(short[d[[cc$clone]]]), subject = d[[cc$patient]],
                     arm = d[[cc$treatment]], timepoint = d[[cc$timepoint]],
                     count = d[[cc$count]], total = d[[cc$total]],
-                    trajectory = d[[cc$trajectory]], stringsAsFactors = FALSE)
+                    cluster = d[[cc$trajectory]], stringsAsFactors = FALSE)
   out <- out[order(out$arm, out$unit, out$timepoint), , drop = FALSE]
   rownames(out) <- NULL
   out
@@ -68,7 +68,7 @@ empty_state_card <- function(ns, structure = "nested") {
           "one row per unit, subject and timepoint."),
       shiny::p(class = "small mb-2", if (subject)
         "Columns: subject, arm, timepoint, count, total." else
-        "Columns: unit, subject, arm, timepoint, count, total, optional trajectory."),
+        "Columns: unit, subject, arm, timepoint, count, total, optional cluster."),
       shiny::p(class = "small text-muted mb-1", "Example rows",
         if (subject) "(synthetic subject-level demo):" else "(bundled synthetic example):"),
       html_table(ex),
@@ -94,7 +94,7 @@ validation_card <- function(v) {
       lapply(seq_len(nrow(msgs)), function(i) shiny::tags$li(class = cls(msgs$level[i]),
         fontawesome::fa(icon(msgs$level[i]), a11y = "deco"), " ",
         shiny::tags$b(tools::toTitleCase(msgs$level[i]), ":"),
-        if (!identical(msgs$scope[i], "overall")) paste0("[", msgs$scope[i], "] "),
+        if (!identical(msgs$scope[i], "overall")) paste0("[", cluster_label(msgs$scope[i]), "] "),
         msgs$message[i])))
   } else shiny::div(class = "small text-success", fontawesome::fa("circle-check", a11y = "deco"),
                     " No warnings or errors.")
@@ -110,7 +110,7 @@ validation_card <- function(v) {
         item("Subjects", num(v$subjects)),
         item("Timepoints", v$timepoints),
         item("Arms", v$arms),
-        item("Trajectories", v$trajectories),
+        item("Clusters", v$trajectories),
         item("Rows dropped (excluded labels)", num(v$dropped_excluded))),
       msg_ui))
 }

@@ -20,8 +20,9 @@ bg_col <- function(dark = FALSE) if (isTRUE(dark)) DARK_BG else "white"
 # dominate: thin lines at low alpha in both modes.
 OBS_ALPHA <- 0.16
 OBS_LINEWIDTH <- 0.25
-# x-axis title of every plot with time on the x axis.
-X_TIME_LAB <- "Week"
+# x-axis title of every plot with time on the x axis: the time unit's
+# timepoint word ("Week", "Day", "Month", "Time"; tu()).
+x_time_lab <- function() tu()$Pt
 
 # Observed series layers. On a log axis a zero has no position: it is drawn
 # as a faint point at the floor and the line is not drawn through it, so the
@@ -32,6 +33,19 @@ X_TIME_LAB <- "Week"
 # the points layer (NULL when there are none) is added last, so the layer
 # indices of the fits do not depend on the data. The points are tiny, faint
 # and at the floor, below the fits.
+# Rows of a line layer whose series (`group`: one or more columns) has at
+# least two drawn values. A series with one value draws no line anyway, and
+# ggplot2 says "Each group consists of only one observation" when every
+# series in a panel is like that (an arm seen at one week only, or a mean
+# left out as not estimable); its point is drawn by a point layer.
+line_rows <- function(d, y, group) {
+  d <- as.data.frame(d)
+  if (!nrow(d)) return(d)
+  g <- interaction(d[group], drop = TRUE)
+  n <- stats::ave(as.numeric(!is.na(d[[y]])), g, FUN = sum)
+  d[n >= 2, , drop = FALSE]
+}
+
 obs_layers <- function(d, x, y, group, zero = NULL, dark = FALSE) {
   d <- as.data.frame(d)
   if (is.null(zero)) zero <- rep(FALSE, nrow(d))
@@ -50,7 +64,8 @@ obs_layers <- function(d, x, y, group, zero = NULL, dark = FALSE) {
   pts <- d[d$.zero | d$.lone, , drop = FALSE]
   col <- obs_col(dark)
   list(
-    line = ggplot2::geom_line(data = d, ggplot2::aes(.data[[x]], .data$.yl, group = .data[[group]]),
+    line = ggplot2::geom_line(data = line_rows(d, ".yl", group),
+                              ggplot2::aes(.data[[x]], .data$.yl, group = .data[[group]]),
                               colour = col, alpha = OBS_ALPHA, linewidth = OBS_LINEWIDTH, na.rm = TRUE),
     points = if (nrow(pts)) ggplot2::geom_point(data = pts, ggplot2::aes(.data[[x]], .data[[y]]),
                                                 colour = col, alpha = 2 * OBS_ALPHA, size = 0.8,
@@ -287,7 +302,7 @@ re_words <- function(re, subject = FALSE) {
   }, character(1), USE.NAMES = FALSE)
 }
 
-# ---- Summary-table heatmap: the primary test per trajectory x arm ----------
+# ---- Summary-table heatmap: the primary test per cluster x arm -------------
 # Each tile prints and marks ONE P value: the primary 1-df Wald (Gaussian: t)
 # test of the arm-versus-reference interaction term, under the active rule
 # (Holm within each model and trajectory, or unadjusted). So the tiles agree
@@ -320,10 +335,10 @@ heatmap_df <- function(res, model = "continuous", test = "int", rule = "holm") {
   om$arm_lab <- factor(arm_label(om$treatment),
                        levels = unique(arm_label(arms)))
   om$trajectory <- factor(om$trajectory, levels = rev(natural_order(om$trajectory)))
-  om$p_txt <- paste(rule_p_head(rule),
-                    ifelse(fmt_p(om$p) == "< 0.001", "< 0.001", paste("=", fmt_p(om$p))))
+  om$p_txt <- ifelse(!row_estimable(om), NE_TEXT, paste(rule_p_head(rule),
+                    ifelse(fmt_p(om$p) == "< 0.001", "< 0.001", paste("=", fmt_p(om$p)))))
   om$star <- ifelse(om$sig, " *", "")
-  om$wk_txt <- if (did) ifelse(is.na(om$week), "", paste0("\nweek ", format(om$week))) else ""
+  om$wk_txt <- if (did) ifelse(is.na(om$week), "", paste0("\n", tu()$pt, " ", format(om$week))) else ""
   # Tiles from a model that did not converge carry a dagger (caption note).
   om$unconv <- vapply(as.character(om$trajectory), function(tv)
     (if (did) "did" else "continuous") %in% nonconverged_models(res, tv), logical(1),
@@ -348,7 +363,7 @@ heatmap_tile_at <- function(d, x, y) {
 plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
                                  rule = "holm", dark = FALSE, width_px = plot_width_or(800)) {
   d <- heatmap_df(res, model, test, rule)
-  if (is.null(d)) return(empty_plot("No fitted trajectories to show.", dark))
+  if (is.null(d)) return(empty_plot("No fitted clusters to show.", dark))
   # Tile width: the plot less the trajectory labels and the colour legend. A
   # tile too narrow for "glyph P (Holm) = x *" puts the P on its own line;
   # arm names wrap.
@@ -364,8 +379,8 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   raw <- identical(rule, "raw")
   # Short subtitle naming the one test every tile prints and marks.
   test_txt <- if (model == "did")
-    sprintf("Arm-by-week terms: 1-df %s tests, %s; each tile shows the smallest P", test_w,
-            if (raw) "unadjusted" else "Holm across arms and weeks")
+    sprintf("Arm-by-%s terms: 1-df %s tests, %s; each tile shows the smallest P", tu()$pt, test_w,
+            if (raw) "unadjusted" else paste("Holm across arms and", tu()$pts))
   else sprintf("Slope versus reference: 1-df %s test, %s", test_w,
                if (raw) "unadjusted" else "Holm across arms")
   model_txt <- if (model == "did") "Difference-in-differences model" else "Continuous-time model"
@@ -391,6 +406,7 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
                        colour = txt_col) +
     ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, NA),
                                  name = sprintf("stronger evidence\n(-log10 %s)", p_head)) +
+    ggplot2::scale_y_discrete(labels = cluster_label) +
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,
                   title = model_txt, subtitle = wrap_px(test_txt, tw, 12),
                   caption = wrap_px(paste0(sprintf("%s higher / %s lower than reference.  Outlined, *: %s < 0.05.",
@@ -460,13 +476,26 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     log_y <- FALSE
     ylab <- model_scale_label(sub_data)
   }
+  # Difference-in-differences fit: nothing drawn in a degenerate arm-by-week
+  # cell (complete separation; its interval spans 0 to 100%), so it cannot
+  # stretch the axis, and no point at the floor reads as a real collapse
+  # (the Summary figure leaves it out too). The line breaks there.
+  ne_cell <- rep(FALSE, nrow(pred))
+  if (!is_cont) {
+    cells <- tryCatch(model_degenerate_cells(model_obj), error = function(e) NULL)
+    if (!is.null(cells) && nrow(cells))
+      ne_cell <- paste(pred$treatment, as.character(pred$timepoint_num), sep = "\r") %in%
+        paste(cells$treatment, cells$timepoint, sep = "\r")
+    pred$lower[ne_cell] <- NA; pred$upper[ne_cell] <- NA; pred$fitted[ne_cell] <- NA
+  }
   fl <- NA_real_
   zero <- NULL
   if (isTRUE(log_y)) {
-    fl <- log_floor(c(obs$perc, pred$lower))
+    fl <- log_floor(c(obs$perc, pred$lower, pred$fitted[!ne_cell]))
     zero <- !is.na(obs$perc) & obs$perc <= 0
     obs$perc <- pmax(obs$perc, fl)
     pred$lower <- pmax(pred$lower, fl)
+    pred$fitted <- pmax(pred$fitted, fl)
   }
   pal <- arm_palette(levs, dark)
   lt <- if (is_cont) "solid" else "dashed"
@@ -475,12 +504,13 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     ol$line +
     ggplot2::geom_ribbon(data = pred,
       ggplot2::aes(.data$timepoint_num, ymin = .data$lower, ymax = .data$upper,
-                   fill = .data$treatment), alpha = 0.22) +
-    ggplot2::geom_line(data = pred,
+                   fill = .data$treatment), alpha = 0.22, na.rm = TRUE) +
+    ggplot2::geom_line(data = line_rows(pred, "fitted", "treatment"),
       ggplot2::aes(.data$timepoint_num, .data$fitted, colour = .data$treatment),
-      linewidth = 1.1, linetype = lt)
+      linewidth = 1.1, linetype = lt, na.rm = TRUE)
   if (!is_cont) p <- p + ggplot2::geom_point(data = pred,
-      ggplot2::aes(.data$timepoint_num, .data$fitted, colour = .data$treatment), size = 2.2)
+      ggplot2::aes(.data$timepoint_num, .data$fitted, colour = .data$treatment), size = 2.2,
+      na.rm = TRUE)
   if (!is.null(ol$points)) p <- p + ol$points
   tw <- if (is.null(width_px)) NULL else width_px - 16
   p + ggplot2::facet_wrap(~ treatment_label, ncol = ncol_f) +
@@ -489,28 +519,62 @@ plot_fit <- function(sub_data, model_obj, title, color = NULL, ylab = FREQ_YLAB,
     ggplot2::scale_x_continuous(breaks = fit_x_breaks(obs$timepoint_num, sub_data)) +
     scale_y_freq(log_y) +
     ggplot2::labs(title = wrap_px(title, tw, 14.4, TRUE),
-      subtitle = wrap_px(sprintf("Pointwise 95%% CI; reference %s, week %s",
-                                 arm_label(ref), levels(sub_data$timepoint_cat)[1]), tw, 12),
-      caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; zero values drawn as points at %s%%.",
-                                                   format(signif(fl, 2))), tw, 9.6) else NULL,
-      x = X_TIME_LAB, y = ylab) +
+      subtitle = wrap_px(sprintf("Pointwise 95%% CI; reference %s, %s %s",
+                                 arm_label(ref), tu()$pt, levels(sub_data$timepoint_cat)[1]), tw, 12),
+      caption = {
+        cap <- c(if (isTRUE(log_y)) sprintf("Log scale; zero values drawn as points at %s%%.",
+                                            format(signif(fl, 2))),
+                 if (any(ne_cell)) sprintf("Nothing drawn where an arm's counts are all 0 (or all at the total) at a %s: not estimable.", tu()$pt))
+        if (length(cap)) wrap_px(paste(cap, collapse = " "), tw, 9.6) else NULL
+      },
+      x = x_time_lab(), y = ylab) +
     theme_cyclo(12, dark)
 }
 
 # ---- Explore forest: arm vs reference, slope OR/week and DiD per week ---------
 forest_df <- function(eff, rule = "holm", ref_week = 0, scale = "odds_ratio") {
   binom <- identical(scale %|0|% "odds_ratio", "odds_ratio")
-  did_panel <- if (binom) sprintf("Difference-in-differences (DiD): ratio of ORs, week t vs week %s", format(ref_week))
-    else sprintf("Difference-in-differences (DiD): %s, week t vs week %s", tolower(eff_label(scale, "did")), format(ref_week))
-  slope_panel <- if (binom) "Continuous-time: OR per week"
+  f <- tu()
+  did_panel <- if (binom) sprintf("Difference-in-differences (DiD): ratio of ORs, %s t vs %s %s", f$pt, f$pt, format(ref_week))
+    else sprintf("Difference-in-differences (DiD): %s, %s t vs %s %s", tolower(eff_label(scale, "did")), f$pt, f$pt, format(ref_week))
+  slope_panel <- if (binom) paste("Continuous-time: OR per", f$unit)
     else sprintf("Continuous-time: %s", tolower(eff_label(scale, "slope")))
   if (is.null(eff) || !nrow(eff)) return(NULL)
   e <- apply_rule(eff, rule)
   e$panel <- ifelse(e$model == "slope", slope_panel, did_panel)
   e$panel <- factor(e$panel, levels = c(slope_panel, did_panel))
   e$row <- ifelse(e$model == "slope", arm_label(e$arm),
-                  sprintf("%s, wk %s", arm_label(e$arm), trimws(format(e$time))))
+                  sprintf("%s, %s %s", arm_label(e$arm), f$pt_abbr, trimws(format(e$time))))
   e
+}
+
+# Breaks of a ratio (log) axis in the forests. scales' log breaks can leave a
+# whole side of 1 unlabeled on a narrow range (0.78 to 1.45 gets 0.7, 0.8,
+# 0.9, 1, 2: nothing between 1 and the right edge), so then, on a range of
+# less than a factor of 10, pretty breaks are used instead (0.8, 1, 1.2, 1.4).
+log_axis_breaks <- function(lims) {
+  lims <- lims[is.finite(lims) & lims > 0]
+  if (length(lims) < 2) return(numeric(0))
+  lims <- range(lims)
+  b <- scales::breaks_log(n = 6)(lims)
+  inside <- b[b >= lims[1] & b <= lims[2]]
+  bare <- (lims[2] > 1.02 && !any(inside > 1)) || (lims[1] < 1 / 1.02 && !any(inside < 1))
+  if (bare && lims[2] / lims[1] <= 10) {
+    p <- pretty(lims, n = 5)
+    b <- p[p > 0]
+  }
+  b
+}
+
+# x position of a "not estimable" label in a forest panel: the middle of the
+# estimable intervals and the null line (geometric middle on a ratio scale),
+# so the words sit inside the panel.
+ne_label_x <- function(ok, scale = "odds_ratio") {
+  nul <- null_of(scale)
+  v <- c(nul, ok$lo, ok$hi)
+  ratio <- is_ratio_scale(scale)
+  v <- v[is.finite(v) & (!ratio | v > 0)]
+  if (ratio) exp(mean(range(log(v)))) else mean(range(v))
 }
 
 sig_factor <- function(sig, rule) {
@@ -545,8 +609,8 @@ forest_layout <- function(eff, ref, rule = "holm", ref_week = 0, scale = "odds_r
     sl <- e$model == "slope"
     e$row[sl] <- wrap_px(e$row[sl], lim, 9.6)
     if (any(text_px(e$row[!sl], 9.6) > lim))
-      e$row[!sl] <- sprintf("%s\nwk %s", wrap_px(arm_label(e$arm[!sl]), lim, 9.6),
-                            format(e$time[!sl]))
+      e$row[!sl] <- sprintf("%s\n%s %s", wrap_px(arm_label(e$arm[!sl]), lim, 9.6),
+                            tu()$pt_abbr, format(e$time[!sl]))
   }
   ylab_px <- 10 + max(vapply(strsplit(e$row, "\n", fixed = TRUE),
                              function(l) max(text_px(l, 9.6)), numeric(1)))
@@ -560,8 +624,8 @@ forest_layout <- function(eff, ref, rule = "holm", ref_week = 0, scale = "odds_r
     "unadjusted Satterthwaite 95% CI"
   list(e = e, scale = scale,
        x_lab = wrap_px(x_lab, if (is.null(width_px)) NULL else width_px - ylab_px - 20, 12),
-       subtitle = wrap_px(sprintf("Each arm versus %s (reference week %s), %s; filled = %s",
-                                  arm_label(ref), format(ref_week), stat_txt, rule_label(rule)),
+       subtitle = wrap_px(sprintf("Each arm versus %s (reference %s %s), %s; filled = %s",
+                                  arm_label(ref), tu()$pt, format(ref_week), stat_txt, rule_label(rule)),
                           if (is.null(width_px)) NULL else width_px - 16, 12))
 }
 
@@ -574,17 +638,31 @@ plot_forest_vs_ref <- function(eff, ref, rule = "holm", ref_week = 0, dark = FAL
   pal <- arm_palette(c(ref, arms), dark)   # full arm set: colours match the other plots
   e$row <- factor(e$row, levels = rev(unique(e$row[order(match(e$arm, arms), e$model != "slope", e$time)])))
   e$sig_lab <- sig_factor(e$sig, rule)
-  ggplot2::ggplot(e, ggplot2::aes(.data$or, .data$row, colour = .data$arm)) +
+  # Not estimable rows: no point or interval, the words at the null line.
+  est <- row_estimable(e)
+  ne <- e[!est, , drop = FALSE]
+  ne$or <- vapply(as.character(ne$panel), function(pn)
+    ne_label_x(e[est & as.character(e$panel) == pn, , drop = FALSE], scale), numeric(1))
+  e_ok <- e[est, , drop = FALSE]
+  # The blank layer trains the y scale on every row before the other layers
+  # (the line at the null has no y), so a not estimable row keeps its place
+  # (by arm, then time) instead of going to the top.
+  ggplot2::ggplot(e_ok, ggplot2::aes(.data$or, .data$row, colour = .data$arm)) +
     ggplot2::geom_vline(xintercept = null_of(scale), linetype = "dashed", colour = line_col(dark)) +
+    ggplot2::geom_blank(data = rbind(e_ok, ne), ggplot2::aes(.data$or, .data$row),
+                        inherit.aes = FALSE) +
     ggplot2::geom_linerange(ggplot2::aes(xmin = .data$lo, xmax = .data$hi,
                                          alpha = .data$sig_lab), linewidth = 0.9,
                             show.legend = TRUE) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$sig_lab), size = 2.8,
                         fill = bg_col(dark), stroke = 1, show.legend = TRUE) +
+    (if (nrow(ne)) ggplot2::geom_text(data = ne, ggplot2::aes(.data$or, .data$row, label = NE_TEXT),
+                                       inherit.aes = FALSE, size = 3,
+                                       colour = muted_col(dark))) +
     sig_scales(levels(e$sig_lab), dark) +
     ggplot2::scale_colour_manual(values = pal, labels = arm_label(names(pal)),
                                  guide = "none") +
-    (if (is_ratio_scale(scale)) ggplot2::scale_x_log10() else NULL) +
+    (if (is_ratio_scale(scale)) ggplot2::scale_x_log10(breaks = log_axis_breaks) else NULL) +
     ggplot2::facet_wrap(~ panel, scales = "free", ncol = 2) +
     ggplot2::labs(x = lay$x_lab, y = NULL, subtitle = lay$subtitle) +
     theme_cyclo(12, dark) +
@@ -610,9 +688,20 @@ plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE
   anchor <- data.frame(arm_lab = levels(e$arm_lab), time = as.numeric(ref_week), or = nul)
   anchor$arm_lab <- factor(anchor$arm_lab, levels = levels(e$arm_lab))
   e$sig_lab <- sig_factor(e$sig, rule)
+  # Not estimable weeks: no point or interval, the words at the null line.
+  est <- row_estimable(e)
+  # (vertically in the middle of the estimable intervals and the null line)
+  ne <- e[!est, , drop = FALSE]; ne$or <- rep(ne_label_x(e[est, , drop = FALSE], scale), nrow(ne))
+  # right-aligned at the last week, so the words stay inside the panel
+  ne$hj <- ifelse(ne$time >= max(e$time, na.rm = TRUE), 1, 0.5)
+  e <- e[est, , drop = FALSE]
   ggplot2::ggplot(e, ggplot2::aes(.data$time, .data$or, colour = .data$arm)) +
     ggplot2::geom_hline(yintercept = nul, linetype = "dashed", colour = line_col(dark)) +
-    ggplot2::geom_line(colour = line_col(dark), linewidth = 0.4, alpha = 0.6) +
+    (if (nrow(ne)) ggplot2::geom_text(data = ne, ggplot2::aes(.data$time, .data$or, label = "not\nestimable", hjust = .data$hj),
+                                       inherit.aes = FALSE, size = 2.8, lineheight = 0.9,
+                                       colour = muted_col(dark))) +
+    ggplot2::geom_line(data = line_rows(e, "or", "arm"),
+                       colour = line_col(dark), linewidth = 0.4, alpha = 0.6) +
     ggplot2::geom_linerange(ggplot2::aes(ymin = .data$lo, ymax = .data$hi,
                                          alpha = .data$sig_lab), linewidth = 0.9,
                             show.legend = TRUE) +
@@ -622,18 +711,18 @@ plot_did_by_week <- function(eff, ref, rule = "holm", ref_week = 0, dark = FALSE
                         shape = 23, size = 2.2, colour = line_col(dark), fill = bg_col(dark)) +
     sig_scales(levels(e$sig_lab), dark) +
     ggplot2::scale_colour_manual(values = pal, guide = "none") +
-    ggplot2::scale_x_continuous(breaks = sort(unique(c(e$time, as.numeric(ref_week))))) +
+    ggplot2::scale_x_continuous(breaks = sort(unique(c(e$time, ne$time, as.numeric(ref_week))))) +
     (if (is_ratio_scale(scale)) ggplot2::scale_y_log10() else NULL) +
     ggplot2::facet_wrap(~ arm_lab, nrow = 1) +
-    ggplot2::labs(x = X_TIME_LAB,
+    ggplot2::labs(x = x_time_lab(),
                   y = wrap_px(switch(scale,
-                    odds_ratio = sprintf("Ratio of ORs vs week %s (log scale)", format(ref_week)),
-                    ratio = sprintf("%s vs week %s (log scale)", eff_label(scale, "did"), format(ref_week)),
-                    difference = sprintf("%s vs week %s", eff_label(scale, "did"), format(ref_week))),
+                    odds_ratio = sprintf("Ratio of ORs vs %s %s (log scale)", tu()$pt, format(ref_week)),
+                    ratio = sprintf("%s vs %s %s (log scale)", eff_label(scale, "did"), tu()$pt, format(ref_week)),
+                    difference = sprintf("%s vs %s %s", eff_label(scale, "did"), tu()$pt, format(ref_week))),
                     if (is.null(height_px)) NULL else height_px - 150, 12),
-                  subtitle = wrap_px(sprintf(paste0("Change from week %s in each arm relative to the change in %s.\n",
-                                                    "Diamond: reference week (%s by definition)."),
-                                             format(ref_week), arm_label(ref), format(nul)),
+                  subtitle = wrap_px(sprintf(paste0("Change from %s %s in each arm relative to the change in %s.\n",
+                                                    "Diamond: reference %s (%s by definition)."),
+                                             tu()$pt, format(ref_week), arm_label(ref), tu()$pt, format(nul)),
                                      if (is.null(width_px)) NULL else width_px - 16, 12)) +
     theme_cyclo(12, dark)
 }
@@ -662,29 +751,42 @@ plot_emm <- function(tr, ylab = FREQ_YLAB, log_y = FALSE, dark = FALSE,
   } else {
     e$y <- 100 * e$prob; e$lo <- 100 * e$asymp.LCL; e$hi <- 100 * e$asymp.UCL
   }
+  # Degenerate arm-by-week cells (complete separation): no band and no point,
+  # so the 0 to 100% interval cannot stretch the axis and the mean is left
+  # out as in the Summary figure; the line breaks there.
+  ne_cell <- !tryCatch(emm_estimable(tr), error = function(err) rep(TRUE, nrow(e)))
+  if (length(ne_cell) != nrow(e)) ne_cell <- rep(FALSE, nrow(e))
+  e$lo[ne_cell] <- NA; e$hi[ne_cell] <- NA; e$y[ne_cell] <- NA
   fl <- NA_real_
-  if (isTRUE(log_y)) { fl <- log_floor(c(e$y, e$lo)); e$lo <- pmax(e$lo, fl); e$y <- pmax(e$y, fl) }
+  if (isTRUE(log_y)) {
+    fl <- log_floor(c(e$y[!ne_cell], e$lo))
+    e$lo <- pmax(e$lo, fl); e$y <- pmax(e$y, fl)
+  }
   ggplot2::ggplot(e, ggplot2::aes(.data$week, .data$y,
                                   colour = .data$treatment, fill = .data$treatment)) +
     ggplot2::geom_ribbon(ggplot2::aes(ymin = .data$lo, ymax = .data$hi),
-                         alpha = 0.12, colour = NA) +
-    ggplot2::geom_line(linewidth = 1.1) +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$treatment), size = 2.4) +
+                         alpha = 0.12, colour = NA, na.rm = TRUE) +
+    ggplot2::geom_line(data = line_rows(e, "y", "treatment"), linewidth = 1.1, na.rm = TRUE) +
+    ggplot2::geom_point(ggplot2::aes(shape = .data$treatment), size = 2.4, na.rm = TRUE) +
     ggplot2::scale_colour_manual(values = pal, labels = labs, name = NULL) +
     ggplot2::scale_fill_manual(values = pal, labels = labs, name = NULL) +
     ggplot2::scale_shape_manual(values = shapes, labels = labs, name = NULL) +
     ggplot2::scale_x_continuous(breaks = sort(unique(e$week))) +
     scale_y_freq(log_y) +
-    ggplot2::labs(x = X_TIME_LAB, y = ylab,
+    ggplot2::labs(x = x_time_lab(), y = ylab,
                   title = "Marginal means",
                   subtitle = wrap_px("Estimated marginal means (difference-in-differences model), pointwise 95% CI", tw, 12),
-                  caption = if (isTRUE(log_y)) wrap_px(sprintf("Log scale; values below %s%% drawn at the floor.",
-                                                              format(signif(fl, 2))), tw, 9.6) else NULL) +
+                  caption = {
+                    cap <- c(if (isTRUE(log_y)) sprintf("Log scale; values below %s%% drawn at the floor.",
+                                                        format(signif(fl, 2))),
+                             if (any(ne_cell)) "Not drawn where a mean is not estimable (all counts 0 or all at the total).")
+                    if (length(cap)) wrap_px(paste(cap, collapse = " "), tw, 9.6) else NULL
+                  }) +
     theme_cyclo(12, dark) +
     ggplot2::guides(colour = ggplot2::guide_legend(nrow = 2))
 }
 
-# ---- One arm's slope effect across trajectories -----------------------------
+# ---- One arm's slope effect across clusters --------------------------------
 arm_across_df <- function(res, arm, rule = "holm") {
   eff <- res$effects
   if (is.null(eff) || !nrow(eff)) return(NULL)
@@ -709,39 +811,50 @@ plot_arm_across <- function(res, arm, rule = "holm", dark = FALSE,
   ratio <- is_ratio_scale(scale)
   d$sig_lab <- sig_factor(d$sig, rule)
   d$tag_txt <- ifelse(is.na(d$tag), "", d$tag)
+  # Not estimable rows: no point or interval, the words at the null line.
+  est <- row_estimable(d)
+  ne <- d[!est, , drop = FALSE]; ne$or <- rep(ne_label_x(d[est, , drop = FALSE], scale), nrow(ne))
   # Tag text just right of the widest interval, 3% of the axis range beyond it
   # on the axis's own (log or linear) scale, inside the 30% right expansion.
   tf <- if (ratio) log10 else identity
   itf <- if (ratio) function(v) 10^v else identity
-  xr <- range(tf(c(d$lo, d$hi)), na.rm = TRUE)
+  xv <- tf(c(d$lo, d$hi)); xv <- xv[is.finite(xv)]
+  xr <- if (length(xv)) range(xv) else rep(tf(null_of(scale)), 2)
   d$tag_x <- itf(xr[2] + 0.03 * max(diff(xr), 1e-6))
   x_lab <- switch(scale,
-    odds_ratio = "Slope odds ratio per week vs reference (log scale)",
+    odds_ratio = sprintf("Slope odds ratio per %s vs reference (log scale)", tu()$unit),
     ratio = sprintf("%s vs reference (log scale)", eff_label(scale, "slope")),
     difference = sprintf("%s vs reference", eff_label(scale, "slope")))
+  d_ok <- d[est, , drop = FALSE]
   ggplot2::ggplot(d, ggplot2::aes(.data$or, .data$trajectory)) +
     ggplot2::geom_vline(xintercept = null_of(scale), linetype = "dashed", colour = line_col(dark)) +
-    ggplot2::geom_linerange(ggplot2::aes(xmin = .data$lo, xmax = .data$hi,
+    ggplot2::geom_linerange(data = d_ok, ggplot2::aes(xmin = .data$lo, xmax = .data$hi,
                                          alpha = .data$sig_lab),
                             colour = col, linewidth = 1, show.legend = TRUE) +
-    ggplot2::geom_point(ggplot2::aes(shape = .data$sig_lab), colour = col,
+    ggplot2::geom_point(data = d_ok, ggplot2::aes(shape = .data$sig_lab), colour = col,
                         fill = bg_col(dark), size = 3.2, stroke = 1.1, show.legend = TRUE) +
+    (if (nrow(ne)) ggplot2::geom_text(data = ne, ggplot2::aes(.data$or, .data$trajectory, label = NE_TEXT),
+                                       inherit.aes = FALSE, size = 3,
+                                       colour = muted_col(dark))) +
     ggplot2::geom_text(ggplot2::aes(x = .data$tag_x, label = .data$tag_txt),
                        hjust = 0, size = 3.3, colour = muted_col(dark)) +
     sig_scales(levels(d$sig_lab), dark) +
-    (if (ratio) ggplot2::scale_x_log10(expand = ggplot2::expansion(mult = c(0.05, 0.3)))
+    (if (ratio) ggplot2::scale_x_log10(breaks = log_axis_breaks,
+                                       expand = ggplot2::expansion(mult = c(0.05, 0.3)))
      else ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0.05, 0.3)))) +
     ggplot2::labs(
       x = x_lab, y = NULL,
       # The DiD abbreviation is spelled out on the same line, and only when a
       # "DiD only" label is drawn.
-      subtitle = wrap_px(sprintf(paste0("%s versus %s: right of %s = gains on %s over time, left = falls behind.\n",
+      subtitle = wrap_px(sprintf(paste0("%s versus %s: right of %s = rises relative to %s over time; ",
+                                        "left = declines relative to it.\n",
                                         "Text: model(s) with %s%s."),
                                  arm_label(arm), arm_label(ref), format(null_of(scale)),
                                  arm_label(ref), rule_label(rule),
                                  if (any(grepl("DiD", d$tag_txt, fixed = TRUE)))
                                    " (DiD: difference-in-differences)" else ""),
                          if (is.null(width_px)) NULL else width_px - 16, 12)) +
+    ggplot2::scale_y_discrete(labels = cluster_label) +
     theme_cyclo(12, dark)
 }
 

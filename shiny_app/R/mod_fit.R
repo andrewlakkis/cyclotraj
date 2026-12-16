@@ -105,7 +105,11 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
       fitted_any()
     })
 
-    key <- shiny::reactive(analysis()$key)
+    # The time unit only relabels, so it is not part of the data key (no
+    # refit); it is part of this key, which every cached plot is keyed on.
+    unit_now <- shiny::reactive(if (is.null(data$time_unit)) DEFAULT_TIME_UNIT
+                                else time_unit_code(data$time_unit()))
+    key <- shiny::reactive(list(analysis()$key, unit_now()))
 
     # TRUE when the current settings differ from what was fitted.
     stale <- shiny::reactive({
@@ -156,7 +160,8 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
                      nlevels(d$patient_id), nlevels(d$treatment)),
         shiny::br(), shiny::tags$b("Reference: "),
         # One string: separate children would render as "arm , week 0".
-        paste0(arm_label(levels(d$treatment)[1]), sprintf(", week %s", levels(d$timepoint_cat)[1])),
+        paste0(arm_label(levels(d$treatment)[1]),
+               sprintf(", %s %s", tu(unit_now())$pt, levels(d$timepoint_cat)[1])),
         shiny::br(), shiny::tags$b("Model: "),
         short_re_label(data_re_label(data)))
       if (st != "fitted") {
@@ -167,7 +172,7 @@ mod_fit_server <- function(id, data, precomputed = NULL) {
         nf <- nrow(fitted$failed)
         nc <- length(nonconverged_trajectories(fitted))
         lines <- c(lines, list(shiny::br(), shiny::tags$b("Fitted: "),
-          sprintf("%s%s%s", n_trajectories(length(fitted$trajectories)),
+          sprintf("%s%s%s", n_trajectories(length(fitted$trajectories), names(fitted$trajectories)),
                   if (nf) sprintf(", %d failed", nf) else "",
                   if (nc) sprintf(", %d not converged", nc) else "")))
         # The "Settings changed" message sits with the Refit button at the
@@ -231,7 +236,7 @@ fit_gated <- function(ns, ...) shiny::tagList(
 upload_columns_line <- function(structure = "nested", family = "binomial") {
   y <- if (identical(family, "gaussian")) "outcome" else "count, total"
   if (identical(structure, "subject")) paste0("Columns: subject, arm, timepoint, ", y, ".")
-  else paste0("Columns: unit, subject, arm, timepoint, ", y, " (trajectory optional).")
+  else paste0("Columns: unit, subject, arm, timepoint, ", y, " (cluster optional).")
 }
 
 # The card itself, by fit state; NULL once fitted. `stale_line` adds the

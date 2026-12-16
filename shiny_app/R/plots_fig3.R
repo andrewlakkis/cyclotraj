@@ -1,6 +1,6 @@
 # =============================================================================
 # "Summary figure" tab: a two-row publication-style layout rebuilt from the live fit.
-# One column per trajectory (natural order). Row A: observed series (thin grey)
+# One column per cluster (natural order). Row A: observed series (thin grey)
 # with the DiD marginal means per arm and week (95% CI). Row B: each
 # non-reference arm versus the reference, ratio of odds ratios (week t vs the
 # reference week) on a log scale: continuous-time line exp(beta * t) with its
@@ -27,7 +27,7 @@ fig3_headers <- function(res) {
     m <- tapply(if ("perc" %in% names(s)) s$perc else s$y, s$week, mean)
     wk <- as.numeric(names(m))
     pk <- wk[which.max(m)]
-    dir <- if (pk == min(wk)) "Contracting" else sprintf("Expanding, peak wk %s", format(pk))
+    dir <- if (pk == min(wk)) "Contracting" else sprintf("Expanding, peak %s %s", tu()$pt_abbr, format(pk))
     n <- length(unique(s$clone_id))
     n_ref <- length(unique(s$clone_id[s$treatment == ref]))
     data.frame(trajectory = tv, direction = dir, peak_week = pk, n_units = n,
@@ -42,15 +42,15 @@ fig3_headers <- function(res) {
   out[match(natural_order(out$trajectory), out$trajectory), , drop = FALSE]
 }
 
-# Column header text, two or three short lines: "Traj 3: peak wk 9" (or
-# "Traj 1: contracting"), then the counts "104 units (24 reference)".
+# Column header text, two or three short lines: "Cluster 3: peak wk 9" (or
+# "Cluster 1: contracting"; "All units: ..." without a cluster column), then the counts "104 units (24 reference)".
 # form 1 is the full text; narrower columns take the first form that fits
 # (plot_figure3()): 2 abbreviates "(24 ref.)", 3 also puts the pattern on its
 # own line, 4 also drops the noun ("104 (24 ref.)"). Non-breaking spaces keep
 # "wk 9" and "24 ref." together.
 fig3_header_text <- function(traj, direction, n, n_ref, ref, structure = "nested", form = 1L) {
   nouns <- vapply(n, function(v) unit_noun(structure, v), character(1))
-  name <- ifelse(traj == "all", "All data", traj)
+  name <- cluster_label(traj)
   what <- ifelse(direction == "Contracting", "contracting",
                  gsub(" ", "\u00a0", sub("^Expanding, ", "", direction)))
   refs <- if (form >= 2) sprintf("(%d\u00a0ref.)", n_ref) else sprintf("(%d\u00a0reference)", n_ref)
@@ -85,8 +85,11 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
 
   # Marginal means of the DiD model: % (binomial), or the outcome-scale mean
   # (Gaussian; geometric means when the outcome was log-transformed).
+  # Means in degenerate arm-by-week cells (complete separation) are not
+  # estimable: left out, so their 0 to 100% interval cannot stretch the axis.
   emm <- do.call(rbind, lapply(trajs, function(tv) {
-    e <- as.data.frame(res$trajectories[[tv]]$emmeans)
+    e <- emmeans_flagged(res$trajectories[[tv]])
+    e <- e[row_estimable(e), , drop = FALSE]
     if (gauss) {
       m <- if (!is.null(e$response)) e$response else e$emmean
       lo <- e$lower.CL; hi <- e$upper.CL
@@ -121,7 +124,8 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
     q <- ((if (ratio) log(sl$hi[i]) else sl$hi[i]) - sl$log_or[i]) / sl$se[i]
     if (is.finite(q) && q > 0) q else z
   }
-  curve <- do.call(rbind, lapply(seq_len(nrow(sl)), function(i) {
+  # (not estimable slopes have no line; see effects_vs_ref())
+  curve <- do.call(rbind, lapply(which(row_estimable(sl)), function(i) {
     tt <- grid_t - rw
     q <- q_of(i)
     data.frame(trajectory = sl$trajectory[i], arm = sl$arm[i], week = grid_t,
@@ -130,10 +134,13 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
                hi = ef(sl$log_or[i] * tt + q * sl$se[i] * abs(tt)),
                sig = sl$sig[i], stringsAsFactors = FALSE)
   }))
+  if (is.null(curve))
+    curve <- data.frame(trajectory = character(0), arm = character(0), week = numeric(0),
+                        est = numeric(0), lo = numeric(0), hi = numeric(0), sig = logical(0))
   dd <- eff[eff$model == "did", , drop = FALSE]
   did <- data.frame(trajectory = dd$trajectory, arm = dd$arm, week = dd$time,
                     or = dd$or, lo = dd$lo, hi = dd$hi, sig = dd$sig,
-                    stringsAsFactors = FALSE)
+                    stringsAsFactors = FALSE)[row_estimable(dd), , drop = FALSE]
   anchor <- unique(data.frame(trajectory = sl$trajectory, arm = sl$arm, week = rw,
                               stringsAsFactors = FALSE))
   # Cell text: a label only where something is
@@ -148,14 +155,14 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
   did_txt <- vapply(seq_len(nrow(lab)), function(i) {
     r <- ds[ds$trajectory == lab$trajectory[i] & ds$arm == lab$arm[i], , drop = FALSE]
     if (!nrow(r)) return(NA_character_)
-    paste(sprintf("wk %s: %s, %s", format(r$time), fmt_or(r$or), p_txt(r$p_rule)), collapse = "\n")
+    paste(sprintf("%s %s: %s, %s", tu()$pt_abbr, format(r$time), fmt_or(r$or), p_txt(r$p_rule)), collapse = "\n")
   }, character(1))
   did_only <- !is.na(lab$tag) & grepl("^DiD only", lab$tag)
   lab$show <- lab$sig | (did_only & !is.na(did_txt))
   # The slope estimate names its scale: "OR 0.95/wk" (Gaussian: "Ratio" or
   # "Diff"), with a non-breaking space so it never wraps apart.
-  eff_word <- sub("/wk$", "", eff_short(scale))
-  lab$label <- ifelse(lab$sig, sprintf("%s\u00a0%s/wk, %s", eff_word, fmt_or(lab$or),
+  eff_word <- sub("/[^/]*$", "", eff_short(scale))
+  lab$label <- ifelse(lab$sig, sprintf("%s\u00a0%s/%s, %s", eff_word, fmt_or(lab$or), tu()$abbr,
                                        p_txt(lab$p_rule)),
                       ifelse(lab$show, did_txt, ""))
   cnt <- stats::aggregate(clone_id ~ trajectory + treatment,
@@ -172,7 +179,7 @@ fig3_data <- function(res, rule = "holm", arms = NULL) {
 
 plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_size = 13,
                          dark = FALSE, width_px = current_plot_width()) {
-  if (is.null(res) || !length(res$trajectories)) return(empty_plot("No fitted trajectories to show.", dark))
+  if (is.null(res) || !length(res$trajectories)) return(empty_plot("No fitted clusters to show.", dark))
   fd <- fig3_data(res, rule, arms)
   ref <- fd$ref; rw <- fd$ref_week
   gauss <- fd$gauss; scale <- fd$scale; nul <- fd$null
@@ -234,7 +241,8 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
     ol$line +
     ggplot2::geom_linerange(data = emm, ggplot2::aes(.data$x, ymin = .data$lo, ymax = .data$hi,
                                                      colour = .data$treatment), linewidth = 0.55) +
-    ggplot2::geom_line(data = emm, ggplot2::aes(.data$x, .data$fit, colour = .data$treatment,
+    ggplot2::geom_line(data = line_rows(emm, "fit", c("trajectory", "treatment")),
+                       ggplot2::aes(.data$x, .data$fit, colour = .data$treatment,
                                                 group = .data$treatment), linewidth = 0.7) +
     ggplot2::geom_point(data = emm, ggplot2::aes(.data$x, .data$fit, colour = .data$treatment),
                         size = 1.6) +
@@ -242,7 +250,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
     ggplot2::scale_colour_manual(values = pal, labels = arm_labs, name = NULL, drop = FALSE) +
     ol$points +
     ggplot2::scale_x_continuous(breaks = weeks) +
-    ggplot2::labs(x = X_TIME_LAB, tag = "A", y = if (gauss) {
+    ggplot2::labs(x = x_time_lab(), tag = "A", y = if (gauss) {
                     paste0(outcome_info(res$data)$name, if (log_y) " (log scale)" else "")
                   } else if (subject) {
                     if (log_y) "% of cells (log scale)" else "% of cells"
@@ -284,7 +292,8 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   dag <- "\u2020"
   tag_bad <- vapply(seq_len(nrow(lb)), function(i) tag_unconverged(lb$tag[i], bad[[i]]), logical(1))
   slope_bad <- vapply(bad, function(b) "continuous" %in% b, logical(1))
-  lb$label <- ifelse(lb$show & lb$sig & slope_bad, sub("/wk,", paste0("/wk", dag, ","), lb$label,
+  ab <- paste0("/", tu()$abbr)
+  lb$label <- ifelse(lb$show & lb$sig & slope_bad, sub(paste0(ab, ","), paste0(ab, dag, ","), lb$label,
                                                          fixed = TRUE), lb$label)
   # Several significant DiD weeks share one line where the column is wide
   # enough ("wk 3: 1.83, P < 0.001; wk 6: ..."), else one week per line.
@@ -376,7 +385,7 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
       ggplot2::coord_cartesian(xlim = c(x_left, x_right), ylim = ylim, expand = FALSE,
                                clip = "on") +
       ggplot2::labs(title = rowlab[[a]], tag = if (first) "B" else NULL,
-                    x = if (last) X_TIME_LAB else NULL, y = ytitle) +
+                    x = if (last) x_time_lab() else NULL, y = ytitle) +
       theme_cyclo(base_size, dark) +
       ggplot2::theme(strip.text.x = ggplot2::element_text(colour = txt_col, face = "plain",
                                                           size = cell_pt, hjust = 0, vjust = 1,
@@ -409,17 +418,17 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   a_txt <- if (gauss) paste0("A:\u00a0observed ", oi$name, " per ", unit_word,
                              " (grey) with difference-in-differences (DiD) marginal ",
                              if (identical(oi$type, "log")) "geometric means" else "means",
-                             " per arm and week, 95%\u00a0CI. ")
-           else paste0("A:\u00a0observed ", unit_word, " frequencies (grey) with difference-in-differences (DiD) marginal means per arm and week, 95%\u00a0CI. ")
-  slope_txt <- if (gauss) paste("the", tolower(eff_label(scale, "slope"))) else "the slope OR per week"
+                             " per arm and ", tu()$pt, ", 95%\u00a0CI. ")
+           else paste0("A:\u00a0observed ", unit_word, " frequencies (grey) with difference-in-differences (DiD) marginal means per arm and ", tu()$pt, ", 95%\u00a0CI. ")
+  slope_txt <- if (gauss) paste("the", tolower(eff_label(scale, "slope"))) else paste("the slope OR per", tu()$unit)
   zero_txt <- if (gauss) "\nIn A, zero values are drawn as points at a floor of %s on the log scale."
               else "\nIn A, zero counts are drawn as points at a floor of %s%% on the log scale."
   patchwork::wrap_plots(c(list(pA), rowsB), ncol = 1,
                         heights = c(1.6, rep(1, length(rowsB)))) +
     patchwork::plot_layout(axis_titles = "collect") +
     patchwork::plot_annotation(
-      title = wrap_px(sprintf("Treatment effects across %d trajector%s, reference %s, week\u00a0%s",
-                              n_tr, if (n_tr == 1) "y" else "ies", arm_label(ref), format(rw)),
+      title = wrap_px(sprintf("Treatment effects across %s, reference %s, %s\u00a0%s",
+                              clusters_phrase(res), arm_label(ref), tu()$pt, format(rw)),
                       W - 30, title_pt, TRUE),
       subtitle = wrap(paste0(
         a_txt,
@@ -429,11 +438,11 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
         "Significance: ", if (identical(rule, "raw")) "unadjusted P < 0.05" else
           paste0(HOLM_RULE_TEXT, ", P < 0.05"),
         " (filled / solid = significant, open / dashed = not). Reference arm: ",
-        arm_label(ref), "; reference week:\u00a0", format(rw), ". Column headers: number of ",
+        arm_label(ref), "; reference ", tu()$pt, ":\u00a0", format(rw), ". Column headers: number of ",
         unit_noun(analysis_structure(res)), " (number in the reference arm).",
         " Above each panel in B: ",
         slope_txt, " and its P where significant (for DiD-only cells, the significant ",
-        "week(s)), then the model(s) detecting a difference (both / slope only / DiD only) and the ",
+        tu()$pt, "(s)), then the model(s) detecting a difference (both / slope only / DiD only) and the ",
         unit_noun(analysis_structure(res)), " in that arm.",
         if (nzchar(nc_note <- nonconverged_note(res))) paste0("\n", dag, " ", nc_note, ".") else "",
         if (log_y && any_zero) sprintf(zero_txt, format(signif(fd$floor_y, 2))) else "",
@@ -456,8 +465,8 @@ fig3_effect_gloss <- function(scale = "odds_ratio") {
   what <- if (identical(scale, "odds_ratio")) "frequency" else "outcome"
   nul <- format(null_of(scale))
   sprintf(paste("In row B, a %s above %s means the %s grew more (or fell less) under that arm",
-                "than under the reference arm since the reference week; below %s, the opposite."),
-          tolower(eff_label(scale, "did")), nul, what, nul)
+                "than under the reference arm since the reference %s; below %s, the opposite."),
+          tolower(eff_label(scale, "did")), nul, what, tu()$pt, nul)
 }
 
 # Row B y title: the DiD effect named as everywhere else in the app
@@ -472,7 +481,7 @@ fig3_axis_title <- function(scale, ref_week = 0, span_px = NULL, base_size = 13)
   if (identical(scale, "ratio") && !is.null(span_px) && text_px(name, base_size) > span_px) {
     name <- "Ratio of fold changes"; gm <- "geometric means, "
   }
-  paren <- sprintf("(%sweek t vs week %s%s)", gm, format(ref_week),
+  paren <- sprintf("(%s%s t vs %s %s%s)", gm, tu()$pt, tu()$pt, format(ref_week),
                    if (is_ratio_scale(scale)) ", log scale" else "")
   paste0(wrap_px(name, span_px, base_size), "\n", wrap_px(paren, span_px, base_size, commas = TRUE))
 }

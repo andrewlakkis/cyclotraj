@@ -17,19 +17,19 @@
 #   * unit-level variance >> subject-level variance, so some fits are singular
 #     and glmm_diagnostics() has something real to report
 #
-# Six trajectory groups are simulated with deliberately different shapes so the
+# Six clusters are simulated with deliberately different shapes so the
 # continuous-time and difference-in-differences models disagree in interpretable
 # ways (see the vignette):
 #
-#   Traj 1  contracting, Combination steeper slope
-#   Traj 2  contracting, no arm effects at all (a true null group)
-#   Traj 3  expanding, Combination gets a transient one-timepoint spike at week 3
-#   Traj 4  expanding, Drug A gets a delayed step up at weeks 6 and 9
-#   Traj 5  expanding, Combination steeper slope, sustained
-#   Traj 6  expanding, Drug B slope dampened
+#   Cluster 1  contracting, Combination steeper slope
+#   Cluster 2  contracting, no arm effects at all (a true null group)
+#   Cluster 3  expanding, Combination gets a transient one-timepoint spike at week 3
+#   Cluster 4  expanding, Drug A gets a delayed step up at weeks 6 and 9
+#   Cluster 5  expanding, Combination steeper slope, sustained
+#   Cluster 6  expanding, Drug B slope dampened
 #
 # These are the generating mechanisms, not predictions about which test wins:
-# a non-monotone mechanism (Traj 3) is where the two encodings diverge most,
+# a non-monotone mechanism (Cluster 3) is where the two encodings diverge most,
 # since a single slope averages a one-timepoint spike away.
 #
 # Usage:  Rscript data-raw/make_example_data.R   (run from the repository root)
@@ -49,8 +49,8 @@ set.seed(20270601, kind = "Mersenne-Twister",
 ARMS   <- c(Control = 4L, `Drug A` = 4L, `Drug B` = 7L, Combination = 3L)
 WEEKS  <- c(0, 3, 6, 9)
 MIN_UNITS_PER_ARM <- 6L   # floor per arm per group; smallest group has 29
-NUNITS <- c("Traj 1" = 111L, "Traj 2" = 29L, "Traj 3" = 104L,
-            "Traj 4" = 104L, "Traj 5" = 64L, "Traj 6" = 88L)
+NUNITS <- c("Cluster 1" = 111L, "Cluster 2" = 29L, "Cluster 3" = 104L,
+            "Cluster 4" = 104L, "Cluster 5" = 64L, "Cluster 6" = 88L)
 
 SD_UNIT    <- 0.95   # between-unit baseline spread (large), truncated below
 SD_SUBJECT <- 0.06   # between-subject spread (near zero by design)
@@ -69,21 +69,21 @@ depth <- expand.grid(patient_alias = subjects$patient_alias, timepoint = WEEKS,
                      stringsAsFactors = FALSE)
 depth$n_tcells_tp <- round(exp(stats::runif(nrow(depth), log(140), log(3800))))
 
-## ---- fixed effects, per trajectory ----------------------------------------
+## ---- fixed effects, per cluster -------------------------------------------
 ## b0 = baseline logit; b1 = reference-arm slope per week;
 ## slope = extra slope per week for an arm; bump = extra logit at given weeks.
 spec <- list(
-  "Traj 1" = list(b0 = -5.60, b1 = -0.075,
+  "Cluster 1" = list(b0 = -5.60, b1 = -0.075,
                   slope = c(`Drug A` = -0.030, `Drug B` = -0.015, Combination = -0.145)),
-  "Traj 2" = list(b0 = -6.25, b1 = -0.060, slope = c()),
-  "Traj 3" = list(b0 = -6.10, b1 =  0.055,
+  "Cluster 2" = list(b0 = -6.25, b1 = -0.060, slope = c()),
+  "Cluster 3" = list(b0 = -6.10, b1 =  0.055,
                   slope = c(`Drug B` = 0.015),
                   bump  = list(Combination = c(`3` = 0.95))),
-  "Traj 4" = list(b0 = -6.15, b1 =  0.050,
+  "Cluster 4" = list(b0 = -6.15, b1 =  0.050,
                   bump  = list(`Drug A` = c(`6` = 0.80, `9` = 0.95))),
-  "Traj 5" = list(b0 = -5.90, b1 =  0.070,
+  "Cluster 5" = list(b0 = -5.90, b1 =  0.070,
                   slope = c(`Drug A` = 0.020, Combination = 0.135)),
-  "Traj 6" = list(b0 = -6.00, b1 =  0.085,
+  "Cluster 6" = list(b0 = -6.00, b1 =  0.085,
                   slope = c(`Drug B` = -0.090, Combination = 0.025))
 )
 

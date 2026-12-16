@@ -1,6 +1,6 @@
 # =============================================================================
-# Summary table tab: cross-trajectory heatmap of the primary test (click a
-# tile to open Explore) above the one-row-per-trajectory table.
+# Summary table tab: cross-cluster heatmap of the primary test (click a
+# tile to open Explore) above the one-row-per-cluster table.
 # Definitions only. Returns list(jump): a reactive list(trajectory, nonce) set
 # by heatmap clicks.
 # =============================================================================
@@ -11,8 +11,8 @@ mod_summary_ui <- function(id) {
     fit_gated(ns,
     shiny::uiOutput(ns("failed")),
     bslib::card(full_screen = TRUE,
-      bslib::card_header(fontawesome::fa("border-all", a11y = "deco"),
-                         " Which arms differ from the reference, by trajectory"),
+      bslib::card_header(fontawesome::fa("border-all", a11y = "deco"), " ",
+                         summary_head_output(ns("hm_head"), "heat")),
       bslib::card_body(
         controls_row(
           shiny::radioButtons(ns("hm_model"), "Model", inline = TRUE,
@@ -24,7 +24,8 @@ mod_summary_ui <- function(id) {
                    click = shiny::clickOpts(ns("hm_click"))),
         shiny::div(shiny::downloadButton(ns("dl_heatmap"), "PNG", class = "btn-sm")))),
     bslib::card(full_screen = TRUE,
-      bslib::card_header(fontawesome::fa("table-list", a11y = "deco"), " One row per trajectory"),
+      bslib::card_header(fontawesome::fa("table-list", a11y = "deco"), " ",
+                         summary_head_output(ns("table_head"), "table")),
       bslib::card_body(
         shiny::uiOutput(ns("caption")),
         shiny::div(class = "cyclo-hscroll", reactable::reactableOutput(ns("table"))),
@@ -37,6 +38,20 @@ mod_summary_ui <- function(id) {
         bslib::accordion(open = FALSE, class = "mt-2",
           bslib::accordion_panel("LaTeX preview",
             shiny::verbatimTextOutput(ns("tex"))))))))
+}
+
+# Card headings of the tab. Without a cluster column the only group is "All
+# units", so the headings do not speak of clusters.
+summary_headings <- function(res = NULL) {
+  all_units <- !is.null(res) && identical(as.character(names(res$trajectories)), "all")
+  if (all_units) c(heat = "Which arms differ from the reference",
+                   table = "Summary (all units)")
+  else c(heat = "Which arms differ from the reference, by cluster",
+         table = "One row per cluster")
+}
+# A text output that shows the clustered heading until the server sends one.
+summary_head_output <- function(id, which) {
+  htmltools::tags$span(id = id, class = "shiny-text-output", summary_headings()[[which]])
 }
 
 # Horizontal-scroll affordance for wide tables (wrap the output in
@@ -92,7 +107,7 @@ hscroll_assets <- function() htmltools::singleton(htmltools::tags$head(
 "))))
 
 summary_reactable <- function(st, dark = FALSE) {
-  if (!nrow(st)) return(app_reactable(data.frame(note = "No fitted trajectories."), dark = dark))
+  if (!nrow(st)) return(app_reactable(data.frame(note = "No fitted clusters."), dark = dark))
   arms <- attr(st, "arms"); rule <- attr(st, "rule")
   d <- summary_display(st)
   pal <- arm_palette(c(attr(st, "ref"), arms))   # full arm set: colours match the plots
@@ -102,33 +117,33 @@ summary_reactable <- function(st, dark = FALSE) {
   joint_tip <- sprintf(paste("Secondary test, unadjusted: joint (omnibus) %s test of all the arm's",
                              "treatment-by-time terms at once, in the continuous-time /",
                              "difference-in-differences (DiD) model."), joint_w)
-  eff_tip <- if (identical(attr(st, "scale") %|0|% "odds_ratio", "odds_ratio")) TIPS$or_week
+  eff_tip <- if (identical(attr(st, "scale") %|0|% "odds_ratio", "odds_ratio")) tu_sub(TIPS$or_week)
   p_tip <- p_head_tip(p_head)
   unit <- attr(st, "unit") %|0|% "Units"
   tag_style <- function(v) if (nzchar(v)) list(fontWeight = 600) else list()
   # Compact on screen: the unit counts share one cell ("111 (25)"), short
-  # headers with tooltips, the trajectory column stays put while the arm
+  # headers with tooltips, the cluster column stays put while the arm
   # groups scroll. The CSV/XLSX/LaTeX downloads keep every column.
   refs <- d$clones_ref
-  # Fits that did not converge: a dagger (with a tooltip) on the trajectory,
+  # Fits that did not converge: a dagger (with a tooltip) on the cluster,
   # on P values from the continuous-time model and on tags that rest on the
   # non-converged model; the note under the table explains it.
   nc <- if (is.null(st$not_converged)) rep("", nrow(st)) else st$not_converged
   dag <- "\u2020"
   cols <- list(
-    trajectory = reactable::colDef(name = "Trajectory", minWidth = 86, sticky = "left",
+    cluster = reactable::colDef(name = "Cluster", minWidth = 86, sticky = "left",
       cell = function(v, i) if (nzchar(nc[i])) htmltools::tags$span(
         title = sprintf("Not converged: %s fit; interpret with caution.", nc[i]),
         class = "th-tip", v, dag) else v),
     not_converged = reactable::colDef(show = FALSE),
     pattern = reactable::colDef(name = "Pattern", minWidth = 128),
     clones_total = reactable::colDef(name = sprintf("%s (ref.)", unit), align = "right",
-      minWidth = 96, header = tip_header(sprintf("%s in the trajectory (in the reference arm)", unit)),
+      minWidth = 96, header = tip_header(sprintf("%s in the cluster (in the reference arm)", unit)),
       cell = function(v, i) if (nzchar(refs[i])) sprintf("%s (%s)", v, refs[i]) else v),
     clones_ref = reactable::colDef(show = FALSE))
-  # Trajectory gets its own (unnamed) group: a group holding a sticky column
+  # Cluster gets its own (unnamed) group: a group holding a sticky column
   # is sticky as a whole, so sharing one with Pattern would pin both.
-  groups <- list(reactable::colGroup("", "trajectory"),
+  groups <- list(reactable::colGroup("", "cluster"),
                  reactable::colGroup("", c("pattern", "clones_total")))
   slope_bad <- grepl("continuous-time", nc, fixed = TRUE)
   bad_models <- lapply(nc, function(x) c("continuous", "did")[
@@ -149,8 +164,10 @@ summary_reactable <- function(st, dark = FALSE) {
       cell = local({ b <- tag_bad; function(v, i) if (isTRUE(b[i]) && nzchar(v)) paste0(v, dag) else v }))
     # The level-and-shape test stays in the CSV/XLSX/LaTeX downloads only.
     cols[[paste0("omni_pkg__", a)]] <- reactable::colDef(show = FALSE)
+    # wider when a joint test reads "not estimable" (the cell does not wrap)
     cols[[paste0("omni_int__", a)]] <- reactable::colDef(name = "Joint P (cont / DiD)",
-      minWidth = 128, align = "right", header = tip_header(joint_tip),
+      minWidth = if (any(grepl(NE_TEXT, st[[paste0("omni_int__", a)]], fixed = TRUE))) 184 else 128,
+      align = "right", header = tip_header(joint_tip),
       style = list(whiteSpace = "nowrap"))
     groups[[length(groups) + 1]] <- reactable::colGroup(arm_label(a),
       paste0(c("effect__", "p__", "tag__", "omni_int__"), a),
@@ -171,17 +188,19 @@ mod_summary_server <- function(id, fit, rule, settings, dark = shiny::reactive(F
     # Empty state and the "Settings changed" line (mod_fit.R).
     fit_gate_server(output, session, fit)
     output$failed <- shiny::renderUI(failed_notice(res()))
+    output$hm_head <- shiny::renderText(summary_headings(res())[["heat"]])
+    output$table_head <- shiny::renderText(summary_headings(res())[["table"]])
     output$table <- reactable::renderReactable(summary_reactable(st(), dark()))
     # One line under the table when a fit did not converge (the daggers).
     output$conv_note <- shiny::renderUI(convergence_note_ui(res(), dagger = TRUE))
     output$caption <- shiny::renderUI({
       r <- res(); ref <- levels(r$data$treatment)[1]
       shiny::div(class = "small text-muted mb-2",
-        sprintf(paste("Each arm versus %s. %s: slope %s per week (95%% CI).",
+        sprintf(paste("Each arm versus %s. %s: slope %s per %s (95%% CI).",
                       "Tag: which model detects a difference (slope = continuous-time,",
                       "DiD = difference-in-differences)."),
                 arm_label(ref), eff_short(res_scale(r)),
-                if (is_gaussian(r)) "effect" else "odds ratio"))
+                if (is_gaussian(r)) "effect" else "odds ratio", tu()$unit))
     })
 
     # ---- heatmap of the primary test (heatmap_df in plots.R) ------------------

@@ -9,13 +9,14 @@ OVERVIEW_LEAD <- "Test whether treatment arms differ in how tracked units change
 # Cyclone: Wang et al., Cancer Cell 2024 (DOI from the paper itself).
 CYCLONE_DOI_URL <- "https://doi.org/10.1016/j.ccell.2024.08.007"
 OVERVIEW_TRAJ <- shiny::tagList(
-  "A trajectory is a group of units with a similar shape over time, for example from a",
-  "clustering method such as",
+  paste("A cluster is a group of units that change in a similar way over time, for example the",
+        "trajectories found by"),
   shiny::tags$a(href = CYCLONE_DOI_URL, target = "_blank", rel = "noopener noreferrer",
                 title = paste("Cyclone groups T-cell receptor sequences by how their frequency",
                               "changes over time (Wang et al., Cancer Cell 2024). Opens in a new tab."),
                 "Cyclone", .noWS = "after"),
-  "; without trajectories, the whole dataset is one trajectory.")
+  ". Each cluster is analyzed separately; without a cluster column, all units are",
+  "analyzed together.")
 
 # Button in the main panel that presses the sidebar "Refit" task button,
 # so busy state and fitting logic stay in one place (mod_data / mod_fit).

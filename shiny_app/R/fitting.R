@@ -61,12 +61,12 @@ design_check <- function(prepared, structure = "nested") {
       length(tps)))
   if (!has_traj && nrow(d) > 20000)
     add("error", "overall", sprintf(paste(
-      "No trajectory column and %s rows: fitting everything as one group would",
-      "be very slow. Map a trajectory/cluster column or subset the data."),
+      "No cluster column and %s rows: fitting everything as one group would",
+      "be very slow. Map a cluster column or subset the data."),
       format(nrow(d), big.mark = ",")))
   add("info", "overall", sprintf(
-    "%d arms, %d timepoints (reference week %s), %d %s, reference arm %s.",
-    length(arms), length(tps), ref_lab, length(unique(d$patient_id)),
+    "%d arms, %d timepoints (reference %s %s), %d %s, reference arm %s.",
+    length(arms), length(tps), tu()$pt, ref_lab, length(unique(d$patient_id)),
     "subjects",
     arm_label(ref)))
 
@@ -83,19 +83,59 @@ design_check <- function(prepared, structure = "nested") {
                               length(s_arms)))
     if (!ref %in% s_arms)
       add("error", s, sprintf(
-        "The reference arm (%s) is absent from this trajectory.", arm_label(ref)))
+        "The reference arm (%s) is absent from this cluster.", arm_label(ref)))
+    thin <- character(0)
     for (a in s_arms) {
       sa <- sub[sub$treatment == a, , drop = FALSE]
-      if (!any(as.character(sa$timepoint_cat) != ref_lab))
-        add("error", s, sprintf("Arm %s has no timepoint other than the reference week.",
-                                arm_label(a)))
-      if (!gauss && sum(sa$count) == 0)
-        add("warning", s, sprintf(
-          "Arm %s has all-zero counts here; its estimates will be unstable.",
-          arm_label(a)))
+      if (!any(as.character(sa$timepoint_cat) != ref_lab)) {
+        thin <- c(thin, a)
+        add("error", s, sprintf("Arm %s has no timepoint other than the reference %s.",
+                                arm_label(a), tu()$pt))
+      }
     }
+    # Arm-by-week cells with nothing to estimate (complete separation, empty
+    # or constant cells; see degenerate_cells() in stats.R), one message per
+    # arm and kind. Estimates resting on them are reported as not estimable.
+    for (m in separation_messages(sub, gauss, setdiff(s_arms, thin)))
+      add(m$level, s, m$message)
   }
   do.call(rbind, rows)
+}
+
+# Design-check messages for the degenerate arm-by-week cells of one group
+# (list of list(level, message)). Empty cells are errors (the
+# difference-in-differences model cannot be fitted); the others are warnings.
+separation_messages <- function(sub, gauss = FALSE, arms = NULL) {
+  if (!nrow(sub)) return(list())
+  cells <- if (gauss) degenerate_cells(sub$treatment, sub$timepoint_cat, sub$y)
+           else degenerate_cells(sub$treatment, sub$timepoint_cat, sub$count, sub$total)
+  if (!is.null(arms)) cells <- cells[cells$treatment %in% arms, , drop = FALSE]
+  if (!nrow(cells)) return(list())
+  all_t <- levels(droplevels(factor(sub$timepoint_cat)))
+  and <- function(x) if (length(x) <= 1) x else if (length(x) == 2) paste(x, collapse = " and ")
+    else paste0(paste(x[-length(x)], collapse = ", "), ", and ", x[length(x)])
+  f <- tu()
+  wk <- function(t) if (setequal(t, all_t)) paste("every", f$pt) else
+    paste(if (length(t) > 1) f$pts else f$pt, and(t))
+  what <- c("all zero" = "all-zero counts at %s (complete separation)",
+            "all total" = "counts equal to the total at %s (complete separation)",
+            "no variation" = "the same value in every row at %s (no variation)",
+            "empty" = "no rows at %s")
+  out <- list()
+  arms_in <- unique(cells$treatment)
+  arms_in <- arms_in[order(match(arms_in, levels(factor(sub$treatment))))]
+  for (a in arms_in) for (k in names(what)) {
+    t <- cells$timepoint[cells$treatment == a & cells$kind == k]
+    if (!length(t)) next
+    t <- t[order(match(t, all_t))]
+    head <- sprintf(paste("Arm", "%s has", what[[k]]), arm_label(a), wk(t))
+    out[[length(out) + 1]] <- if (k == "empty")
+      list(level = "error", message = paste0(head,
+        ": the difference-in-differences model needs every arm at every ", f$pt, "."))
+    else list(level = "warning", message = paste0(head,
+        ": estimates that depend on it are shown as not estimable and left out of the Holm adjustment."))
+  }
+  out
 }
 
 # Fit every trajectory without ever throwing (each trajectory through the
@@ -137,7 +177,7 @@ safe_run_analysis <- function(prepared, drop_patient = FALSE, progress = NULL,
     if (length(w)) warns[[tv]] <- unique(w)
     if (inherits(fit, "error")) {
       failed[[length(failed) + 1]] <- data.frame(
-        trajectory = tv, reason = paste("Model fit failed:", conditionMessage(fit)),
+        trajectory = tv, reason = paste("Model fit failed:", app_wording(conditionMessage(fit))),
         stringsAsFactors = FALSE)
       next
     }

@@ -32,9 +32,9 @@ ok(file.exists(f3) && file.size(f3) > 10000, "Figure 3 renders to PNG via ragg")
 save_figure3(p3, file.path(tmp, "fig3.pdf"), 6, 3, "pdf")
 ok(file.size(file.path(tmp, "fig3.pdf")) > 5000, "Figure 3 renders to PDF")
 hd <- fig3_headers(res)
-ok(all(hd$direction[hd$trajectory %in% c("Traj 1", "Traj 2")] == "Contracting"), "Traj 1-2 Contracting")
-ok(all(grepl("^Expanding, peak wk [0-9]+$", hd$direction[hd$trajectory %in% paste("Traj", 3:6)])),
-   "Traj 3-6 Expanding with a peak week")
+ok(all(hd$direction[hd$trajectory %in% c("Cluster 1", "Cluster 2")] == "Contracting"), "Cluster 1-2 Contracting")
+ok(all(grepl("^Expanding, peak wk [0-9]+$", hd$direction[hd$trajectory %in% paste("Cluster", 3:6)])),
+   "Cluster 3-6 Expanding with a peak week")
 obs <- aggregate(perc ~ trajectory + timepoint_num, data = as.data.frame(res$data), FUN = mean)
 pk <- vapply(split(obs, obs$trajectory), function(o) o$timepoint_num[which.max(o$perc)], numeric(1))
 ok(all(hd$peak_week == pk[as.character(hd$trajectory)]), "header peak week is the week of the highest pooled mean")
@@ -90,22 +90,22 @@ p3s <- plot_figure3(rs, "holm"); save_figure3(p3s, file.path(tmp, "f3s.png"), 1,
 ok(nrow(summary_table(rs)) == 1, "subject mode: Figure 3 and summary table work")
 
 ## ---- 4. reference week 3 -----------------------------------------------------------
-p3w <- prepare_for_app(raw, DEFAULT_COLS, "nested", REF, "Other", "3", "Traj 1")
+p3w <- prepare_for_app(raw, DEFAULT_COLS, "nested", REF, "Other", "3", "Cluster 1")
 ok(levels(p3w$timepoint_cat)[1] == "3" && all(sort(unique(p3w$timepoint_num)) == c(-3, 0, 3, 6)),
    "reference week 3: releveled and shifted")
 r3 <- enrich_analysis(safe_run_analysis(p3w, FALSE))
 ok(length(r3$trajectories) == 1 && nrow(r3$failed) == 0, "reference week 3: fit succeeds")
 e3 <- r3$effects[r3$effects$model == "did", ]
 ok(setequal(unique(e3$time), c(0, 6, 9)), "reference week 3: DiD coefficients for weeks 0, 6, 9")
-sl0 <- res$effects[res$effects$trajectory == "Traj 1" & res$effects$model == "slope", ]
+sl0 <- res$effects[res$effects$trajectory == "Cluster 1" & res$effects$model == "slope", ]
 sl3 <- r3$effects[r3$effects$model == "slope", ]
 ok(max(abs(sl0$log_or[order(sl0$arm)] - sl3$log_or[order(sl3$arm)])) < 1e-4, "slopes invariant to reference week")
-om0 <- res$omnibus[res$omnibus$trajectory == "Traj 1", ]; om3 <- r3$omnibus
+om0 <- res$omnibus[res$omnibus$trajectory == "Cluster 1", ]; om3 <- r3$omnibus
 ok(max(abs(om0$p_pkg - om3$p_pkg[match(paste(om0$model, om0$treatment), paste(om3$model, om3$treatment))])) < 1e-4,
    "package joint Wald invariant to reference week")
 pf <- plot_fit(droplevels(p3w), r3$trajectories[[1]]$continuous, "c", "#2166AC")
 ok(min(ggplot2::layer_data(pf, 3)$x) == 0, "fit plot keeps original weeks after shift")
-ok(nrow(subset_trajectories(prep_default, c("Traj 2", "Traj 5"))) == (29 + 64) * 4, "trajectory subset")
+ok(nrow(subset_trajectories(prep_default, c("Cluster 2", "Cluster 5"))) == (29 + 64) * 4, "trajectory subset")
 
 ## ---- 5. export --------------------------------------------------------------------
 zf <- file.path(tmp, "export.zip")
@@ -113,8 +113,8 @@ write_export_zip(res, example_settings, zf, "holm")
 zl <- zip::zip_list(zf)$filename
 need <- c("tables/effects_vs_ref.csv", "tables/omnibus.csv", "settings.txt", "reproduce.R", "methods_text.txt")
 ok(all(need %in% zl) && any(startsWith(zl, "figures/")), "ZIP listing has tables, figures/, settings, reproduce, methods")
-ok(all(c("figures/summary_figure.png", "figures/heatmap_did.pdf", "figures/Traj_1_fits.png",
-         "figures/Traj_6_forest.pdf", "tables/summary_table.csv", "tables/failed_trajectories.csv",
+ok(all(c("figures/summary_figure.png", "figures/heatmap_did.pdf", "figures/Cluster_1_fits.png",
+         "figures/Cluster_6_forest.pdf", "tables/summary_table.csv", "tables/failed_clusters.csv",
          "tables/did_contrasts_all_pairs.csv", "tables/slopes_all_pairs_tukey.csv") %in% zl),
    "ZIP has figure/table detail files")
 xf <- file.path(tmp, "all.xlsx"); write_export_xlsx(res, example_settings, xf, "holm")
@@ -200,7 +200,7 @@ shiny::testServer(app, {
   k0 <- data$data_key()
   session$setInputs(`data-ref_week` = "3")
   ok(!identical(data$data_key(), k0) && levels(data$prepared()$timepoint_cat)[1] == "3", "ref week feeds data_key")
-  session$setInputs(`data-ref_week` = "0", `data-traj_keep` = c("Traj 1", "Traj 2"))
+  session$setInputs(`data-ref_week` = "0", `data-traj_keep` = c("Cluster 1", "Cluster 2"))
   ok(nlevels(data$prepared()$trajectory) == 2, "trajectory subset feeds prepared data")
   session$setInputs(`data-traj_keep` = character(0))
   ok(identical(data$data_key(), k0), "clearing the subset returns to the default key")

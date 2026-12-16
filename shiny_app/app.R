@@ -28,6 +28,9 @@ if (FALSE) library(lmerTest)
 ## the default 5 MB cap is smaller than the clone tables this app is meant for
 options(shiny.maxRequestSize = 100 * 1024^2)
 
+## every table's page info without reactable's default en dash (R/constants.R)
+options(reactable.language = app_reactable_lang())
+
 ## ---- make the cyclotraj package available (never modified from here) -------
 ## An installed cyclotraj is used when present and not older than the package
 ## source in ../cyclotraj (this repository); otherwise that source is loaded
@@ -92,7 +95,7 @@ ui <- page_navbar(
       title = "Perelman School of Medicine, University of Pennsylvania",
       tags$img(src = "pennmed.svg", height = "16px", alt = "Penn Medicine (opens in a new tab)",
                class = "penn-logo"))),
-  window_title = "cyclotraj: clonal trajectory explorer",
+  window_title = "cyclotraj: clonal cluster explorer",
   theme = theme_app,
   fillable = FALSE,   # cards size to their content; plots carry fixed heights
   header = tagList(
@@ -104,7 +107,8 @@ ui <- page_navbar(
       tags$script(src = "idle.js"),
       tags$script(src = "plot_size.js"),
       tags$script(src = "overview.js"),
-      tags$script(src = "nav_scroll.js")),
+      tags$script(src = "nav_scroll.js"),
+      tags$script(src = "time_unit.js")),
     # Spinners on outputs that are computing, plus a page overlay until the
     # first results arrive (www/loading.js removes it).
     useBusyIndicators(spinners = TRUE, pulse = TRUE),
@@ -114,7 +118,7 @@ ui <- page_navbar(
 
   sidebar = sidebar(
     width = 320, title = "Data and settings",
-    # Data, Trajectories, Transform, Reference arm and week and Random effects
+    # Data, Clusters, Transform, Reference arm and week and Random effects
     # sections, then the top-level `sig_rule` input, live in mod_data_ui().
     mod_data_ui("data"),
     hr(class = "my-0"),
@@ -159,6 +163,11 @@ server <- function(input, output, session) {
   rule <- reactive(if (identical(input$sig_rule, "raw")) "raw" else "holm")
   dark <- reactive(identical(input$dark_mode, "dark"))
   data <- mod_data_server("data")
+  # Time unit of every label (weeks, days, months or generic time units): read
+  # by time_unit_current() in renders, and sent to the static UI words
+  # (tu_span(), www/time_unit.js).
+  set_time_unit_source(session, data$time_unit)
+  observe(session$sendCustomMessage("cyclo-time-unit", tu(data$time_unit())))
   fit <- mod_fit_server("fit", data, precomputed = EXAMPLE_FIT)
   analysis <- fit$analysis
   # Arm colours are assigned over every arm of the fitted data (arm_palette()).
@@ -175,7 +184,7 @@ server <- function(input, output, session) {
   # The Summary figure tab stays visible for every family: Gaussian fits are
   # drawn on their own effect scale (plot_figure3()).
 
-  # Heatmap tile click (Summary table tab): open Explore on that trajectory.
+  # Heatmap tile click (Summary table tab): open Explore on that cluster.
   observeEvent(summary_tab$jump(), nav_select("main_nav", "explore", session = session))
   # Overview call to action: open Explore.
   observeEvent(overview$go(), nav_select("main_nav", "explore", session = session),

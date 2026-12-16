@@ -73,18 +73,18 @@ head(results_table(res), 8)
 
 ### 3. Inspect one trajectory
 
-Trajectory 5 is simulated with a sustained `Combination` slope effect, so both time
+Cluster 5 is simulated with a sustained `Combination` slope effect, so both time
 encodings should find it.
 
 ```{r one}
-tr <- res$trajectories[["Traj 5"]]
+tr <- res$trajectories[["Cluster 5"]]
 tr$joint_wald$continuous
 subset(tr$slopes, select = c("contrast", "estimate", "p.value"))
 ```
 
 ### 4. When the two time encodings disagree
 
-Trajectory 3 gives `Combination` a transient one-timepoint spike at week 3 instead of
+Cluster 3 gives `Combination` a transient one-timepoint spike at week 3 instead of
 a sustained trend. A single slope has to average that spike over the whole
 follow-up, so the continuous-time omnibus test detects it far more weakly,
 while the difference-in-differences test, which is free to place the effect at
@@ -93,7 +93,7 @@ the effect in time.
 
 ```{r disagree}
 rt <- results_table(res)
-rt[rt$trajectory == "Traj 3" & rt$treatment == "Combination", ]
+rt[rt$trajectory == "Cluster 3" & rt$treatment == "Combination", ]
 ```
 
 The post-hoc contrasts say where it sits. Of the six interval contrasts
@@ -103,7 +103,7 @@ is the signature of a one-timepoint spike rather than a trend. Estimates are on
 the log odds ratio scale.
 
 ```{r disagree-posthoc}
-dc <- res$trajectories[["Traj 3"]]$did_contrasts
+dc <- res$trajectories[["Cluster 3"]]$did_contrasts
 dc <- dc[dc$treatments == "Control - Combination", c("timepoints", "estimate", "p.value")]
 dc[order(dc$p.value), ]
 ```
@@ -111,8 +111,8 @@ dc[order(dc$p.value), ]
 ### 5. Plot with confidence bands
 
 ```{r plot, message = FALSE, warning = FALSE}
-sub <- d[d$trajectory == "Traj 5", ]
-plot_trajectory(sub, tr$continuous, title = "Traj 5: continuous-time fit")
+sub <- d[d$trajectory == "Cluster 5", ]
+plot_trajectory(sub, tr$continuous, title = "Cluster 5: continuous-time fit")
 ```
 
 ## Using your own data

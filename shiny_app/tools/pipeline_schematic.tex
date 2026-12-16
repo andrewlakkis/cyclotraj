@@ -7,7 +7,7 @@
 % rows and "unit" for "clone"; no value tick labels on any axis (time ticks
 % only); Panel 2 names the model families in one small line and the
 % random-effects wording is left to the About tab;
-% the bracket reads "run separately for each trajectory".
+% the bracket reads "run separately for each cluster".
 % All values are illustrative only (no real or private data). The arms carry the
 % generic names of the app's synthetic example (Control is the reference; Drug A,
 % Drug B, Combination) and its colours (Okabe-Ito; R/constants.R ARM_MAP).
@@ -272,7 +272,7 @@
 \node[t, anchor=base] at (1748,1072) {\fSi (from baseline)};
 % --- caption
 \node[t, anchor=base, text=capt] at (1511,1258) {\fCap two mixed models: time as a line};
-\node[t, anchor=base, text=capt] at (1511,1322) {\fCap and time by week};
+\node[t, anchor=base, text=capt] at (1511,1322) {\fCap and time by timepoint};
 \node[t, anchor=base, text=capt] at (1511,1386) {\fS (binomial GLMM or Gaussian LMM).};
 \end{scope}
 
@@ -353,7 +353,7 @@
   .. controls (1903,1476) and (1915,1490) .. (1915,1518)
   .. controls (1915,1490) and (1927,1476) .. (1959,1476) -- (2733,1476)
   .. controls (2761,1476) and (2775,1462) .. (2775,1434);
-\node[t, anchor=base, text=brack] at (1915,1600) {\fBr run separately for each trajectory};
+\node[t, anchor=base, text=brack] at (1915,1600) {\fBr run separately for each cluster};
 
 \end{tikzpicture}
 \end{document}

@@ -8,11 +8,15 @@ DEFAULT_COLS <- list(clone = "clone_id", patient = "patient_alias",
                      treatment = "treatment", timepoint = "timepoint",
                      count = "n", total = "n_tcells_tp", trajectory = "k")
 
-# Raw treatment code -> display label and colour (Okabe-Ito). The codes are
-# those of immune checkpoint blockade studies, plus the synthetic examples'
+# Raw treatment code -> display-order key and colour (Okabe-Ito). The codes
+# are those of immune checkpoint blockade studies, plus the synthetic examples'
 # generic arms (Control, Drug A, Drug B, Combination), which take the same four
-# colours as the Overview pipeline diagram. Any other arm keeps its raw name
-# and takes a colour from arm_palette().
+# colours as the Overview pipeline diagram. Any other arm takes a colour from
+# arm_palette(). `label` is a display name, but it is applied ONLY to the arms
+# of the bundled example data (`example` = TRUE, see arm_label()); for every
+# other code it is used only as the key of ARM_DISPLAY_ORDER. Uploaded arm
+# names are therefore never rewritten: an uploaded "aPD1" is shown as "aPD1".
+EXAMPLE_ARM_CODES <- c("Control", "Drug A", "Drug B", "Combination")
 ARM_MAP <- data.frame(
   code   = c("aCTLA-4", "aPD1", "aPD-1 (naive)", "aPD-1 naive", "Combination",
              "Control", "Drug A", "Drug B"),
@@ -22,6 +26,7 @@ ARM_MAP <- data.frame(
              "#4D4D4D", "#009E73", "#0072B2"),
   stringsAsFactors = FALSE
 )
+ARM_MAP$example <- ARM_MAP$code %in% EXAMPLE_ARM_CODES
 
 # Null/empty-default operator. Deliberately NOT named `%||%`, so base R's
 # operator (R >= 4.4) is never shadowed.
@@ -30,12 +35,15 @@ ARM_MAP <- data.frame(
       (length(a) == 1 && is.na(a))) b else a
 }
 
-# Display label for raw arm codes; unknown arms keep their raw value. The
+# Display label for raw arm codes. Arm names are shown exactly as they are in
+# the data; the ARM_MAP display-name lookup applies only to the arms of the
+# bundled example data (ARM_MAP$example), never to other (uploaded) arms. The
 # reference level gets " (reference)" appended.
 arm_label <- function(x, ref = NULL) {
   x <- as.character(x)
-  out <- ARM_MAP$label[match(x, ARM_MAP$code)]
-  out[is.na(out)] <- x[is.na(out)]
+  i <- match(x, ARM_MAP$code[ARM_MAP$example])
+  out <- ARM_MAP$label[ARM_MAP$example][i]
+  out[is.na(i)] <- x[is.na(i)]
   if (!is.null(ref) && length(ref) == 1 && !is.na(ref)) {
     is_ref <- !is.na(x) & x == ref
     out[is_ref] <- paste0(out[is_ref], " (reference)")
@@ -43,11 +51,22 @@ arm_label <- function(x, ref = NULL) {
   out
 }
 
+# Key of a raw arm code in ARM_DISPLAY_ORDER: its ARM_MAP label (for every
+# recognised code, example or not), else the raw value. Ordering only: this is
+# never displayed.
+arm_order_key <- function(x) {
+  x <- as.character(x)
+  out <- ARM_MAP$label[match(x, ARM_MAP$code)]
+  out[is.na(out)] <- x[is.na(out)]
+  out
+}
+
 # ---- arm display order ---------------------------------------------------------
 # One fixed display order for legends, Summary figure rows, heatmap columns, tables
 # and selectors: the reference arm first, then these labels in this order,
 # then any other arm in natural order. Display only: the factor levels (and so
-# the reference) used for fitting are never changed.
+# the reference) used for fitting are never changed. The fixed order is keyed
+# by arm_order_key(), so a recognised code keeps its place without being renamed.
 ARM_DISPLAY_ORDER <- c("Combination", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
                        "anti-CTLA-4")
 
@@ -57,7 +76,7 @@ arm_display_order <- function(levels, ref = NULL) {
   if (!length(levels)) return(character(0))
   first <- if (!is.null(ref) && length(ref) == 1 && isTRUE(ref %in% levels)) ref else character(0)
   rest <- setdiff(levels, first)
-  rank <- match(arm_label(rest), ARM_DISPLAY_ORDER)
+  rank <- match(arm_order_key(rest), ARM_DISPLAY_ORDER)
   known <- rest[!is.na(rank)][order(rank[!is.na(rank)])]
   c(first, known, natural_order(rest[is.na(rank)]))
 }
@@ -183,7 +202,7 @@ readable_col <- function(hex, bg = "#FFFFFF", min_ratio = 4.5) {
   if (light_bg) "#000000" else "#FFFFFF"
 }
 
-# Mixed numeric sort ("Traj 2" before "Traj 10").
+# Mixed numeric sort ("Cluster 2" before "Cluster 10").
 natural_order <- function(x) {
   x <- unique(as.character(x))
   if (!length(x)) return(x)
@@ -248,8 +267,8 @@ omni_df <- function(res, test = "int") {
 omni_df_text <- function(res, test = "int") {
   d <- omni_df(res, test)
   if (anyNA(d)) return(if (identical(test, "int"))
-    "df: 1 continuous-time, one per post-reference week DiD"
-    else "df: 2 continuous-time, one more than the post-reference weeks DiD")
+    sprintf("df: 1 continuous-time, one per post-reference %s DiD", tu()$pt)
+    else sprintf("df: 2 continuous-time, one more than the post-reference %s DiD", tu()$pts))
   sprintf("df: %s continuous-time, %s DiD", d[["continuous"]], d[["did"]])
 }
 
@@ -257,7 +276,7 @@ omni_df_text <- function(res, test = "int") {
 # from the fitted analysis (they depend on the number of timepoints).
 joint_wald_note <- function(res = NULL) paste0(
   "Joint Wald test of each arm's treatment-by-time terms (",
-  omni_df_text(res, "int"), "); level and shape adds the reference-week difference.")
+  omni_df_text(res, "int"), "); level and shape adds the reference-", tu()$pt, " difference.")
 
 PATIENT_RE_NOTE <- paste(
   "Subject random effect estimated at about 0; with treatment assigned per",
@@ -291,10 +310,41 @@ DATA_SOURCES <- c("Example data (synthetic)" = "example",
 # File-name safe text (no spaces or special characters).
 safe_filename <- function(x) gsub("[^A-Za-z0-9_.-]", "_", x)
 
-HOLM_RULE_TEXT <- "Holm-adjusted within model and trajectory"
+HOLM_RULE_TEXT <- "Holm-adjusted within model and cluster"
 
-# "1 trajectory", "6 trajectories".
-n_trajectories <- function(n) sprintf("%d trajector%s", n, if (n == 1) "y" else "ies")
+# Display name of the single group fitted when there is no cluster column (the
+# package labels it "all" internally).
+ALL_UNITS_LABEL <- "All units"
+
+# reactable's default page info reads "1\u201315 of 200 rows" (an en dash, set
+# in its JavaScript); the app's text has no dashes, so every table gets
+# "1 to 15 of 200 rows" (app.R sets this as the reactable.language option).
+REACTABLE_PAGE_INFO <- "{rowStart} to {rowEnd} of {rows} rows"
+app_reactable_lang <- function() reactable::reactableLang(pageInfo = REACTABLE_PAGE_INFO)
+# Display names of cluster labels: "all" (no cluster column) reads "All units".
+cluster_label <- function(x) {
+  x <- as.character(x)
+  x[x %in% "all"] <- ALL_UNITS_LABEL
+  x
+}
+
+# Package messages shown in the app, in the app's words: the package calls a
+# cluster a trajectory (its argument names keep that word).
+app_wording <- function(msg) {
+  msg <- gsub("after trajectory filtering; check `trajectory_exclude`",
+              "after excluding cluster labels; check the excluded labels", msg, fixed = TRUE)
+  msg <- gsub("trajectories", "clusters", msg, fixed = TRUE)
+  msg <- gsub("trajectory", "cluster", msg, fixed = TRUE)
+  msg <- gsub("Trajectories", "Clusters", msg, fixed = TRUE)
+  gsub("Trajectory", "Cluster", msg, fixed = TRUE)
+}
+
+# "1 cluster", "6 clusters"; "All units" when the only group is "all" (no
+# cluster column), given its `labels`.
+n_trajectories <- function(n, labels = NULL) {
+  if (identical(as.character(labels), "all")) return(ALL_UNITS_LABEL)
+  sprintf("%d cluster%s", n, if (n == 1) "" else "s")
+}
 rule_text <- function(rule) if (identical(rule, "raw")) "unadjusted" else HOLM_RULE_TEXT
 
 # ---- outcome family (binomial counts or a Gaussian continuous outcome) -------
@@ -320,13 +370,16 @@ res_family <- function(res) res$family %|0|% "binomial"
 res_scale <- function(res) res$scale %|0|% "odds_ratio"
 is_gaussian <- function(res) identical(res_family(res), "gaussian")
 
-# Labels on the active effect scale (cyclotraj::effect_label()).
-eff_label <- function(scale, what = "slope") cyclotraj::effect_label(scale %|0|% "odds_ratio", what)
+# Labels on the active effect scale (cyclotraj::effect_label()), in the
+# chosen time unit ("Odds ratio per week" becomes "Odds ratio per day").
+eff_label <- function(scale, what = "slope")
+  sub("per week", paste("per", tu()$unit),
+      cyclotraj::effect_label(scale %|0|% "odds_ratio", what), fixed = TRUE)
 null_of <- function(scale) cyclotraj::null_value(scale %|0|% "odds_ratio")
 is_ratio_scale <- function(scale) !identical(scale, "difference")
-# Short slope label for compact headers.
-eff_short <- function(scale) switch(scale %|0|% "odds_ratio",
-  odds_ratio = "OR/wk", ratio = "Ratio/wk", difference = "Diff/wk")
+# Short slope label for compact headers ("OR/wk", "OR/d", ...).
+eff_short <- function(scale) paste0(switch(scale %|0|% "odds_ratio",
+  odds_ratio = "OR", ratio = "Ratio", difference = "Diff"), "/", tu()$abbr)
 # Standard error label and test statistic name for coefficient tables.
 se_label <- function(scale) switch(scale %|0|% "odds_ratio",
   odds_ratio = "SE (log odds)", ratio = "SE (log scale)", difference = "SE")
@@ -336,7 +389,7 @@ omni_stat_label <- function(family) if (identical(family, "gaussian")) "F" else 
 joint_note <- function(family = "binomial", res = NULL) {
   if (!identical(family, "gaussian")) return(joint_wald_note(res))
   paste("Joint F test (Satterthwaite) of each arm's treatment-by-time terms;",
-        "level and shape adds the reference-week difference.")
+        sprintf("level and shape adds the reference-%s difference.", tu()$pt))
 }
 
 # Outcome name and transform recorded on a prepared data set.
@@ -362,3 +415,84 @@ GAUSSIAN_METHODS_TEXT <- paste(
   "Both models were fitted by restricted maximum likelihood, and their F and t tests used",
   "Satterthwaite denominator degrees of freedom; on the log scale, exponentiated effects are",
   "ratios of geometric means.")
+
+# ---- time unit -----------------------------------------------------------------
+# The unit of the timepoint column, chosen next to its mapping (mod_data.R) and
+# guessed from the column name (guess_time_unit(), io.R). Labels only: time is
+# never rescaled, so a model fitted on days reports effects per day. The bundled
+# examples are in weeks.
+TIME_UNIT_CHOICES <- c("Weeks" = "weeks", "Days" = "days", "Months" = "months",
+                       "Generic time units" = "units")
+DEFAULT_TIME_UNIT <- "weeks"
+# Word forms of each unit. unit/units: a duration ("per day", "time units");
+# abbr: the rate abbreviation ("OR/d"); pt/pts: a timepoint ("day 63", "days 0
+# to 63", "reference day"); pt_abbr: a compact timepoint ("Peak day 63"); adv:
+# how often a series is measured.
+TIME_UNIT_FORMS <- list(
+  weeks  = list(unit = "week", units = "weeks", abbr = "wk", pt = "week", pts = "weeks",
+                pt_abbr = "wk", adv = "weekly"),
+  days   = list(unit = "day", units = "days", abbr = "d", pt = "day", pts = "days",
+                pt_abbr = "day", adv = "daily"),
+  months = list(unit = "month", units = "months", abbr = "mo", pt = "month", pts = "months",
+                pt_abbr = "month", adv = "monthly"),
+  units  = list(unit = "time unit", units = "time units", abbr = "unit", pt = "time",
+                pts = "times", pt_abbr = "time", adv = "at each time unit"))
+
+# A valid unit code ("weeks" for anything else).
+time_unit_code <- function(unit) {
+  u <- as.character(unit %|0|% DEFAULT_TIME_UNIT)[1]
+  if (u %in% names(TIME_UNIT_FORMS)) u else DEFAULT_TIME_UNIT
+}
+
+# The time unit labels are drawn in. Precedence: with_time_unit() (exports,
+# tests), then the session's unit (app.R registers set_time_unit_source(), so a
+# render reading it is invalidated when the unit changes), then weeks.
+time_unit_current <- function() {
+  o <- getOption("cyclotraj_app.time_unit")
+  if (!is.null(o)) return(time_unit_code(o))
+  s <- shiny::getDefaultReactiveDomain()
+  f <- if (!is.null(s)) tryCatch(s$userData$cyclo_time_unit, error = function(e) NULL)
+  if (is.function(f)) {
+    u <- tryCatch(f(), error = function(e) NULL)
+    if (!is.null(u)) return(time_unit_code(u))
+  }
+  DEFAULT_TIME_UNIT
+}
+set_time_unit_source <- function(session, unit_fn) {
+  session$userData$cyclo_time_unit <- unit_fn
+  invisible(NULL)
+}
+# Evaluate `expr` with labels in `unit` (restored afterwards).
+with_time_unit <- function(unit, expr) {
+  old <- options(cyclotraj_app.time_unit = time_unit_code(unit))
+  on.exit(options(old), add = TRUE)
+  force(expr)
+}
+
+# Word forms of a unit, plus capitalised versions (Unit, Units, Pt, Pts):
+# tu()$pt is "week", tu()$Pt "Week", tu("days")$abbr "d".
+tu <- function(unit = time_unit_current()) {
+  f <- TIME_UNIT_FORMS[[time_unit_code(unit)]]
+  cap <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
+  c(f, list(Unit = cap(f$unit), Units = cap(f$units), Pt = cap(f$pt), Pts = cap(f$pts),
+            Pt_abbr = cap(f$pt_abbr), code = time_unit_code(unit)))
+}
+
+# Fill unit placeholders in text: {unit} {units} {abbr} {pt} {pts} {pt_abbr}
+# {adv} and the capitalised {Unit} {Units} {Pt} {Pts} {Pt_abbr}.
+# Text without a placeholder is returned as is, without reading the unit, so a
+# renderUI holding an input (the column mapping) does not depend on the unit.
+tu_sub <- function(x, unit = NULL) {
+  if (is.null(x) || !length(x) || !any(grepl("{", x, fixed = TRUE))) return(x)
+  f <- tu(unit %|0|% time_unit_current())
+  for (k in setdiff(names(f), "code"))
+    x <- gsub(paste0("{", k, "}"), f[[k]], x, fixed = TRUE)
+  x
+}
+
+# A unit word in static UI text, updated in the browser when the unit changes
+# (www/time_unit.js; app.R sends the forms). `form` is a name of tu().
+tu_span <- function(form = "pt") {
+  shiny::span(class = "tu-word", `data-tu` = form, tu(DEFAULT_TIME_UNIT)[[form]],
+              .noWS = "outside")
+}

@@ -10,10 +10,10 @@ ok <- function(cond, msg) {
 }
 
 ## ---- helpers ------------------------------------------------------------------
-ok(arm_label("aPD1", ref = "aCTLA-4") == "anti-PD-1 (prior ipi)", "arm_label aPD1")
-ok(arm_label("aCTLA-4", "aCTLA-4") == "anti-CTLA-4 (reference)", "arm_label reference")
+ok(arm_label("aPD1", ref = "aCTLA-4") == "aPD1", "arm_label keeps an uploaded arm name (aPD1)")
+ok(arm_label("aCTLA-4", "aCTLA-4") == "aCTLA-4 (reference)", "arm_label reference")
 ok(arm_label("Foo") == "Foo", "arm_label unknown arm keeps raw value")
-ok(natural_order(c("Traj 10", "Traj 2"))[1] == "Traj 2", "natural_order")
+ok(natural_order(c("Cluster 10", "Cluster 2"))[1] == "Cluster 2", "natural_order")
 ok(fmt_p(NA) == "NA", "fmt_p(NA)")
 ok(fmt_p(0.0004) == "< 0.001" && fmt_p(0.0456) == "0.046", "fmt_p values")
 g <- guess_columns(c("Clone_ID", "patient", "Arm", "Week", "count", "total"))
@@ -44,9 +44,9 @@ ok(all(vapply(fam, function(f) isTRUE(all.equal(f$p_holm, stats::p.adjust(f$p_ra
 ok(all(abs(eff$or - exp(eff$log_or)) < 1e-10) && all(eff$lo <= eff$or & eff$or <= eff$hi),
    "odds ratios are exp(log OR) and lie inside their 95% CI")
 ## simulation truths of the synthetic generator (data-raw/make_example_data.R)
-ok(!any(eff$p_holm[eff$trajectory == "Traj 2"] < 0.05), "Traj 2 (simulated null) has no Holm-significant effect")
-ok(any(eff$trajectory == "Traj 3" & eff$arm == "Combination" & eff$model == "did" & eff$time == 3 &
-       eff$p_holm < 0.05), "Traj 3 Combination week 3 spike is Holm-significant in the DiD model")
+ok(!any(eff$p_holm[eff$trajectory == "Cluster 2"] < 0.05), "Cluster 2 (simulated null) has no Holm-significant effect")
+ok(any(eff$trajectory == "Cluster 3" & eff$arm == "Combination" & eff$model == "did" & eff$time == 3 &
+       eff$p_holm < 0.05), "Cluster 3 Combination week 3 spike is Holm-significant in the DiD model")
 ok(all(table(eff$trajectory, eff$model)[, "slope"] == 3) &&
    all(table(eff$trajectory, eff$model)[, "did"] == 9), "families of 3 and 9")
 
@@ -80,26 +80,26 @@ ok(all(dg$converged) && nrow(dg) == 12, "fix_diagnostics: converged TRUE for all
 ok(is.logical(dg$singular) && !anyNA(dg$singular) && all(dg$patient_sd_zero == (dg$sd_patient < 1e-4)),
    "fix_diagnostics: singular flags logical, patient_sd_zero consistent with sd_patient")
 
-sv <- slopes_vs_ref(res$trajectories[["Traj 4"]], REF)
-eB <- eff$log_or[eff$trajectory == "Traj 4" & eff$arm == "Drug A" & eff$model == "slope"]
+sv <- slopes_vs_ref(res$trajectories[["Cluster 4"]], REF)
+eB <- eff$log_or[eff$trajectory == "Cluster 4" & eff$arm == "Drug A" & eff$model == "slope"]
 ok(sum(sv$vs_reference) == 3 && all(sv$p_tukey >= 0 & sv$p_tukey <= 1) &&
    abs(sv$estimate[sv$arm == "Drug A" & sv$vs_reference] - eB) < 1e-6,
    "slopes_vs_ref reoriented: arm minus reference equals the interaction coefficient")
-ok(nrow(did_vs_ref(res$trajectories[["Traj 1"]], REF)) == 9, "did_vs_ref 9 estimands")
+ok(nrow(did_vs_ref(res$trajectories[["Cluster 1"]], REF)) == 9, "did_vs_ref 9 estimands")
 
 ## ---- robustness --------------------------------------------------------------------
 extra <- raw[raw$clone_id == raw$clone_id[1], ]
-extra$k <- "Traj 7"; extra$clone_id <- paste0(extra$clone_id, "_x")
+extra$k <- "Cluster 7"; extra$clone_id <- paste0(extra$clone_id, "_x")
 r2 <- safe_run_analysis(prepare_clone_data(rbind(raw, extra), treatment_ref = REF), FALSE)
-ok("Traj 7" %in% r2$failed$trajectory && length(r2$trajectories) == 6, "single-clone trajectory listed in failed")
+ok("Cluster 7" %in% r2$failed$trajectory && length(r2$trajectories) == 6, "single-clone trajectory listed in failed")
 one <- raw[raw$treatment == REF, ]
 r3 <- safe_run_analysis(prepare_clone_data(one, treatment_ref = REF), FALSE)
 ok(length(r3$trajectories) == 0 && nrow(r3$failed) == 6, "one-arm data: everything failed, no error")
 ok(nrow(omnibus_table(r3)) == 0 && nrow(all_effects(r3)) == 0, "empty analysis tables")
-noref <- raw[!(raw$k == "Traj 2" & raw$treatment == REF), ]
+noref <- raw[!(raw$k == "Cluster 2" & raw$treatment == REF), ]
 r4 <- safe_run_analysis(prepare_clone_data(noref, treatment_ref = REF), FALSE)
-ok("Traj 2" %in% r4$failed$trajectory &&
-   grepl("reference", r4$failed$reason[r4$failed$trajectory == "Traj 2"]), "missing reference arm flagged")
+ok("Cluster 2" %in% r4$failed$trajectory &&
+   grepl("reference", r4$failed$reason[r4$failed$trajectory == "Cluster 2"]), "missing reference arm flagged")
 dc <- design_check(prepare_clone_data(noref, treatment_ref = REF))
 ok(all(c("level", "scope", "message") %in% names(dc)), "design_check columns")
 
@@ -115,7 +115,7 @@ shiny::testServer(app, {
   a <- analysis()
   ok(levels(a$data$treatment)[1] == REF, "testServer: reference is Control on cold start")
   ok(fit_count() <= 1, sprintf("testServer: fits on cold start = %d (<= 1)", fit_count()))
-  session$setInputs(`explore-traj` = "Traj 1")
+  session$setInputs(`explore-traj` = "Cluster 1")
   outs <- c("explore-traj_ui", "explore-verdict", "explore-badge", "explore-failed",
             "explore-fit_cont", "explore-fit_did", "explore-forest", "explore-emm",
             "explore-tbl_wald", "explore-tbl_slopes", "explore-tbl_did", "explore-tbl_did_all",
@@ -132,7 +132,7 @@ shiny::testServer(app, {
     ok(isTRUE(tryCatch({ output[["summary-heatmap"]]; output[["explore-forest"]]; TRUE },
                        error = function(e) FALSE)), paste("rule", r, "and toggles render"))
   }
-  session$setInputs(`explore-traj` = "Traj 99")
+  session$setInputs(`explore-traj` = "Cluster 99")
   e <- tryCatch({ output[["explore-fit_cont"]]; "rendered" }, error = function(e) e)
   ok(inherits(e, "shiny.silent.error"), "nonexistent trajectory is a silent req")
   ok(fit_count() <= 1, "no extra fits after interaction")
@@ -175,7 +175,7 @@ shiny::testServer(app, {
      fit_count() == n0 + 1, "back to the example: settings reset, auto-fitted from cache")
 
   ## upload without a trajectory column, renamed columns: fits automatically
-  up <- raw[raw$k == "Traj 1", c("clone_id", "patient_alias", "treatment", "timepoint", "n", "n_tcells_tp")]
+  up <- raw[raw$k == "Cluster 1", c("clone_id", "patient_alias", "treatment", "timepoint", "n", "n_tcells_tp")]
   names(up) <- c("Clone", "Subject", "Arm", "Week", "count", "total")
   tf <- tempfile(fileext = ".csv"); utils::write.csv(up, tf, row.names = FALSE)
   n1 <- fit_count()

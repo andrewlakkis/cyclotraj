@@ -2,12 +2,13 @@
 
 An interactive dashboard for the `cyclotraj` pipeline. It tests whether treatment arms
 differ in the longitudinal dynamics of tracked units, using two mixed models per
-trajectory: binomial generalized linear mixed models for counts out of sample
+cluster (a group of units that change in a similar way over time; without a cluster
+column, all units are analyzed together): binomial generalized linear mixed models for counts out of sample
 totals, or Gaussian linear mixed models for continuous measurements. T-cell clones
 tracked during cancer immunotherapy are the motivating application; any long-format
 table of counts out of sample totals, or of continuous measurements, over time fits
 the same framework. The bundled example data are
-**synthetic** (the package's `example_trajectories.csv`, arms with generic names `Control` (the reference), `Drug A`, `Drug B` and `Combination`).
+**synthetic** (the package's `example_trajectories.csv`, arms with generic names `Control` (the reference), `Drug A`, `Drug B` and `Combination`, and clusters `Cluster 1` to `Cluster 6`).
 
 ## How to run
 
@@ -34,13 +35,13 @@ amount of inference of its own:
 
 - **Effects versus the reference arm**: the treatment-by-time interaction coefficients
   with Wald z tests and unadjusted 95% intervals, read from the package fits.
-- **Holm adjustment** of those effects within each model and trajectory (3 slope terms
-  and 9 difference-in-differences terms per trajectory on the example).
+- **Holm adjustment** of those effects within each model and cluster (3 slope terms
+  and 9 difference-in-differences terms per cluster on the example).
 - **A level-and-shape joint Wald test** (`joint_wald(include_baseline = TRUE)`, which
   also includes the reference-week arm difference; df 2 continuous, df 4
   difference-in-differences with 4 timepoints), alongside the package's default
   change-over-time test on the interaction terms (df 1 and 3).
-- **Model-agreement tags** (both, slope only, DiD only) and the per-trajectory summary
+- **Model-agreement tags** (both, slope only, DiD only) and the per-cluster summary
   table.
 
 Those app-side functions are the ones the tests in `tests/` check, and `reproduce.R`
@@ -58,18 +59,18 @@ In navigation order:
    failed. With "Upload file" selected and no file yet, Overview
    shows an empty-state card with the expected columns and a template download; after a
    settings change, a warning with a **Refit** button.
-2. **Summary table**: a heatmap of the primary test (trajectory by arm; each tile prints
+2. **Summary table**: a heatmap of the primary test (cluster by arm; each tile prints
    and marks one P value under the significance rule: the slope term for the
    continuous-time model, the smallest week term for difference-in-differences), with a model toggle (continuous-time or
-   difference-in-differences) and PNG download; click a tile to open that trajectory in
-   Explore. Below it, one row per trajectory (pattern, unit counts, and per arm the slope
+   difference-in-differences) and PNG download; click a tile to open that cluster in
+   Explore. Below it, one row per cluster (pattern, unit counts, and per arm the slope
    odds ratio with its interval, P value, agreement tag and the change-over-time omnibus
    P value); CSV, XLSX or LaTeX tabular, which also carry the level-and-shape omnibus P.
 3. **Summary figure**: a two-row, publication-style figure rebuilt from the live fit: the
    observed series with the marginal means per arm and week on top, and each arm versus
    the reference (ratio of odds ratios over time, with significance and agreement tags)
    below. It has an arm subset, a log-scale switch and PNG (300 dpi) or PDF downloads.
-4. **Explore a trajectory**, with four sub-tabs:
+4. **Explore a cluster**, with four sub-tabs:
    - *Fits*: both model fits (coloured by arm; solid line for continuous-time, dashed
      line with weekly points for difference-in-differences) and the marginal means,
      with a log-scale switch (on by default).
@@ -78,9 +79,11 @@ In navigation order:
    - *Tables*: a selector over the omnibus tests, slopes (all pairs), DiD (all pairs),
      marginal means and effects tables, each with a CSV download.
    - *Diagnostics*: convergence and random-effect sizes, warnings raised while fitting,
-     and the design check for the trajectory.
-5. **Across trajectories**: one arm's slope odds ratio per week versus the reference in
-   every trajectory, with agreement tags.
+     and the design check for the cluster.
+5. **Across clusters**: one arm's slope odds ratio per week versus the reference in
+   every cluster, with agreement tags. Its caption reads the direction relative to the
+   reference ("right of 1 = rises relative to Control over time; left = declines relative to it"),
+   and the Explore result labels use the same words.
 6. **Data**: the validation summary, design checks and the prepared data.
 7. **Export**: a ZIP bundle, an XLSX workbook, `reproduce.R` and a methods paragraph.
 8. **About**: the models, the inference and the limitations.
@@ -99,11 +102,11 @@ because #4D4D4D has a contrast of about 1.9:1 on the dark background.
 ## Data and settings
 
 The sidebar is grouped into collapsible sections: **Data** (source, data structure and
-outcome type for uploads, column mapping), **Trajectories** (exclude labels, fit a subset),
+outcome type for uploads, column mapping), **Clusters** (exclude labels, fit a subset),
 **Transform** (shown for Gaussian outcomes only), **Reference arm and week** and
 **Random effects**; only Data is open at first. The **Significance rule** sits below the
 sections, then the status block and **Download all (ZIP)** (shown once a fit exists).
-Trajectories, Reference arm and week, and the column mapping are hidden until a file is
+Clusters, Reference arm and week, and the column mapping are hidden until a file is
 loaded. The **Refit** button is pinned at the top, under the sidebar title: every dataset fits automatically once it is ready (the example from the precomputed
 cache when the settings match, otherwise live), and Refit applies later setting changes. A Refit press on "Upload file" with no file loaded
 only shows a notice.
@@ -117,17 +120,18 @@ clone x patient x week). Fields, mapped in the sidebar after upload:
 | Subject (e.g. patient) | the individual |
 | Group (e.g. treatment arm) | the groups compared |
 | Timepoint | numeric time, for example weeks |
+| Time unit | weeks, days, months or generic time units; guessed from the timepoint column's name (day or d gives days, week or wk weeks, month or mo months, anything else weeks). Labels only: time is never rescaled, so day-coded data give effects per day, and every axis, table, tooltip, alt text, export, Methods paragraph and reproduce.R comment uses the chosen unit. The bundled examples are in weeks |
 | Count | cells of this unit in the sample (whole numbers) |
 | Total (denominator) | all cells measured in that sample |
 | Outcome (Gaussian only) | a continuous measurement, mapped in place of Count and Total |
-| Trajectory (optional) | a cluster label; models are fitted within each label |
+| Cluster (optional) | a cluster label (column names recognized: k, trajectory, traj, cluster, and group when another column is the arm); models are fitted within each label. Without one, all units are analyzed together and the single group reads "All units" |
 
 CSV, TSV/TXT and Excel files are accepted (up to 100 MB). Column names are
 guessed (case insensitive, with synonyms) and the column-mapping panel opens after each
 upload. The empty-state card has a **Download template CSV** button: rows from the
 bundled synthetic example (nested data), or from the synthetic subject-level demo when
 "One series per subject" is selected. A validation summary (rows, units, subjects,
-timepoints, arms, trajectories, rows dropped as excluded labels, and any warnings or
+timepoints, arms, clusters, rows dropped as excluded labels, and any warnings or
 errors) appears on the Data tab.
 
 **Reference arm and baseline.** The sidebar's Reference arm and week section sets the reference arm (every effect is
@@ -135,7 +139,7 @@ relative to it) and the reference week (the difference-in-differences model meas
 change from that week; the slopes do not depend on it). The default reference arm is a
 control arm when one is recognised by name (control, ctrl, placebo, vehicle, untreated;
 `Control` on the example), else an anti-CTLA-4 arm when one is recognised by name,
-otherwise the first arm in natural order. The default reference week is the first timepoint. A trajectory
+otherwise the first arm in natural order. The default reference week is the first timepoint. A cluster
 subset and excluded labels can also be chosen there.
 
 ## Two data structures
@@ -172,7 +176,7 @@ hidden for Gaussian fits.
 ## Significance rule
 
 By default, effects versus the reference arm are flagged with Holm adjustment within each
-model and trajectory. The sidebar's Significance rule can switch to unadjusted (raw) P values; every plot,
+model and cluster. The sidebar's Significance rule can switch to unadjusted (raw) P values; every plot,
 tag, table and export follows the choice. Tables of all pairwise contrasts (slopes and
 difference-in-differences) keep the Tukey adjustment from emmeans, and their headers say
 so. Confidence intervals are unadjusted 95% Wald intervals.
@@ -208,10 +212,10 @@ Rscript shiny_app/tools/precompute_example.R
 
 ## Export and reproduce.R
 
-The ZIP holds every table as CSV (stacked across trajectories), every figure as PNG and
+The ZIP holds every table as CSV (stacked across clusters, in a `cluster` column), every figure as PNG and
 PDF, `settings.txt`, `methods_text.txt` and `.tex`, and a self-contained `reproduce.R`.
 `reproduce.R` records the settings used in the app (column mapping, structure, reference
-arm and week, trajectory subset, random effects, significance rule) and refits the
+arm and week, cluster subset, random effects, significance rule) and refits the
 analysis from the data file:
 
 ```sh
@@ -266,7 +270,7 @@ group simulated with no treatment effect has no significant effect).
   P values may be optimistic. No cluster-robust or small-sample correction is applied.
 - The level-and-shape comparison test includes the baseline difference (see above), so a
   baseline imbalance alone can make it significant.
-- Trajectories are formed by clustering the same data that are then tested, which can
+- Clusters are formed by clustering the same data that are then tested, which can
   overstate arm differences.
 - Fitted curves describe a typical unit (random effects at 0), not the average over units.
 - Live fits of large uploads can take minutes; the Refit button reruns them after setting changes.

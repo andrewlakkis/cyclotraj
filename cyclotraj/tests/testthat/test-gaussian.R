@@ -116,7 +116,7 @@ test_that("the default random-effects string is unchanged for both families", {
                    "(1 | clone_id) + (1 | patient_id)")
   db <- prepare_clone_data(read_example_data(), treatment_ref = "Control")
   mb <- suppressWarnings(suppressMessages(
-    fit_continuous(db[db$trajectory == "Traj 2", ])))
+    fit_continuous(db[db$trajectory == "Cluster 2", ])))
   expect_identical(attr(mb, "cyclotraj_re"), "(1 | clone_id) + (1 | patient_id)")
   expect_identical(paste(deparse(stats::formula(mb), width.cutoff = 500L), collapse = ""),
                    "cbind(count, total - count) ~ treatment * timepoint_num + (1 | clone_id) + (1 | patient_id)")

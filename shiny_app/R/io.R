@@ -29,7 +29,7 @@ COLUMN_SYNONYMS <- list(
   timepoint  = c("timepoint", "week", "time", "visit", "day"),
   count      = c("n", "count", "cells"),
   total      = c("n_tcells_tp", "total", "denominator", "n_total"),
-  trajectory = c("k", "trajectory", "cluster"),
+  trajectory = c("k", "trajectory", "traj", "cluster", "group"),
   outcome    = c("y", "outcome", "value", "volume", "measurement")
 )
 
@@ -51,4 +51,20 @@ guess_columns <- function(names) {
     out[[f]] <- hit
   }
   out
+}
+
+# Guess the time unit (a TIME_UNIT_CHOICES value) from the timepoint column's
+# name: day or d -> days, week or wk -> weeks, month or mo -> months, otherwise
+# weeks. Matched on the words of the name ("day", "days_post", "d", "study_wk").
+guess_time_unit <- function(name) {
+  n <- tolower(as.character(name %|0|% "")[1])
+  if (is.na(n) || !nzchar(n)) return(DEFAULT_TIME_UNIT)
+  words <- strsplit(gsub("([a-z])([0-9])|([0-9])([a-z])", "\\1\\3 \\2\\4", n), "[^a-z]+")[[1]]
+  words <- words[nzchar(words)]
+  has <- function(stems, exact) any(grepl(paste0("^(", paste(stems, collapse = "|"), ")"), words)) ||
+    any(words %in% exact)
+  if (has(c("week", "wk"), c("w", "wks"))) return("weeks")
+  if (has(c("day"), c("d", "dpi", "days"))) return("days")
+  if (has(c("month"), c("mo", "mos", "mon", "mth", "mths"))) return("months")
+  DEFAULT_TIME_UNIT
 }

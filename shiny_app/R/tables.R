@@ -61,28 +61,38 @@ tip_header <- function(tip) function(value)
 
 # Definition tooltip of a P column header, by its adjustment (NULL for raw P).
 p_head_tip <- function(header) {
-  if (grepl("Holm", header, fixed = TRUE)) TIPS$holm
+  if (grepl("Holm", header, fixed = TRUE)) tu_sub(TIPS$holm)
   else if (grepl("Tukey", header, fixed = TRUE)) TIPS$tukey
   else NULL
 }
 
 # Column definition for a P value: formatted; bold and tinted when < 0.05,
 # with the key in the footer. Adjusted P headers carry a definition tooltip.
-p_coldef <- function(header, highlight = TRUE, dark = FALSE) {
+# `est` (optional, one flag per row): rows FALSE print blank (not estimable).
+p_coldef <- function(header, highlight = TRUE, dark = FALSE, est = NULL) {
   tip <- p_head_tip(header)
   reactable::colDef(
     name = header, align = "right", minWidth = 95,
     header = if (!is.null(tip)) tip_header(tip),
-    cell = function(v) fmt_p(v),
+    cell = function(v, index) if (!is.null(est) && isFALSE(est[index])) "" else fmt_p(v),
     style = function(v) if (highlight && isTRUE(p_is_sig(v))) p_sig_style(dark) else list(),
     footer = if (highlight) p_sig_key(dark))
 }
 
-num_coldef <- function(header, digits = 3, tip = NULL) {
+# `est` (optional, one flag per row): rows FALSE print `ne` (NE_TEXT in the
+# estimate column, blank elsewhere) in place of the number.
+num_coldef <- function(header, digits = 3, tip = NULL, est = NULL, ne = "") {
   reactable::colDef(name = header, align = "right",
                     header = if (!is.null(tip)) tip_header(tip),
-                    cell = function(v) if (is.na(v)) "NA" else formatC(v, format = "f", digits = digits))
+                    cell = function(v, index) {
+                      if (!is.null(est) && isFALSE(est[index])) ne
+                      else if (is.na(v)) "NA" else formatC(v, format = "f", digits = digits)
+                    })
 }
+# Hidden flag column of the tables below.
+EST_COL <- reactable::colDef(show = FALSE)
+# CI text, blank where not estimable.
+fmt_ci_est <- function(lo, hi, est) ifelse(est, fmt_ci(lo, hi), "")
 
 # Minimum column width (px) that fits the longest word of a header on one line
 # (bold 0.9rem, about 8.4 px a character, plus the 9 px cell padding each
@@ -116,7 +126,18 @@ app_reactable <- function(df, columns = list(), page = 12, dark = FALSE, ...) {
 }
 
 # ---- per-trajectory tables ---------------------------------------------------
-# Display names follow one vocabulary: "Odds ratio per week", "Ratio of ORs",
+# The display tables keep the column names Week / Weeks internally; their
+# headers, and the CSV downloads (unit_colnames()), use the time unit's word.
+unit_colnames <- function(df) {
+  if (is.null(df) || !is.data.frame(df)) return(df)
+  n <- names(df)
+  n[n == "Week"] <- tu()$Pt; n[n == "Weeks"] <- tu()$Pts
+  names(df) <- n
+  df
+}
+
+# Display names follow one vocabulary: "Odds ratio per week" (in the chosen
+# time unit, tu()), "Ratio of ORs",
 # "95% CI", "P (raw)", "P (Holm)", "P (Tukey)", "SE (log odds)", "z".
 CI_HEAD <- "95% CI"
 
@@ -126,43 +147,45 @@ wald_table_df <- function(om, tv, ref = NULL) {
   d <- d[order(d$model != "continuous", match(d$treatment, ord)), , drop = FALSE]
   lead <- data.frame(Model = ifelse(d$model == "did", "Difference-in-differences", "Continuous-time"),
                      Arm = arm_label(d$treatment), stringsAsFactors = FALSE)
+  est <- row_estimable(d)
   # Gaussian fits: joint F tests with Satterthwaite denominator df.
   if ("F_int" %in% names(d))
     return(cbind(lead, F_int = d$F_int, df_int = d$df_int, den_df_int = d$den_df_int,
                  p_int = d$p_int, F_pkg = d$F_pkg, df_pkg = d$df_pkg,
-                 den_df_pkg = d$den_df_pkg, p_pkg = d$p_pkg))
+                 den_df_pkg = d$den_df_pkg, p_pkg = d$p_pkg, estimable = est))
   cbind(lead, chisq_int = d$chisq_int, df_int = d$df_int, p_int = d$p_int,
-        chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg)
+        chisq_pkg = d$chisq_pkg, df_pkg = d$df_pkg, p_pkg = d$p_pkg, estimable = est)
 }
 
 wald_reactable <- function(df, dark = FALSE) {
+  est <- row_estimable(df)
   if ("F_int" %in% names(df)) {
     return(app_reactable(df, dark = dark, columns = list(
-      F_pkg = num_coldef("F", 2),
+      F_pkg = num_coldef("F", 2, est = est, ne = NE_TEXT),
       df_pkg = reactable::colDef(name = "df", align = "right", maxWidth = 70),
-      den_df_pkg = num_coldef("Den. df", 1),
-      p_pkg = p_coldef("P (raw)", dark = dark),
-      F_int = num_coldef("F", 2),
+      den_df_pkg = num_coldef("Den. df", 1, est = est),
+      p_pkg = p_coldef("P (raw)", dark = dark, est = est),
+      F_int = num_coldef("F", 2, est = est, ne = NE_TEXT),
       df_int = reactable::colDef(name = "df", align = "right", maxWidth = 70),
-      den_df_int = num_coldef("Den. df", 1),
-      p_int = p_coldef("P (raw)", dark = dark)),
+      den_df_int = num_coldef("Den. df", 1, est = est),
+      p_int = p_coldef("P (raw)", dark = dark, est = est), estimable = EST_COL),
       columnGroups = list(
         reactable::colGroup("Change over time only (joint F test, Satterthwaite; interaction terms)",
                             c("F_int", "df_int", "den_df_int", "p_int")),
-        reactable::colGroup("Level and shape (adds the reference-week difference; sensitivity)",
+        reactable::colGroup(sprintf("Level and shape (adds the reference-%s difference; sensitivity)", tu()$pt),
                             c("F_pkg", "df_pkg", "den_df_pkg", "p_pkg")))))
   }
   app_reactable(df, dark = dark, columns = list(
-    chisq_pkg = num_coldef("Chi-square", 2),
+    chisq_pkg = num_coldef("Chi-square", 2, est = est, ne = NE_TEXT),
     df_pkg = reactable::colDef(name = "df", align = "right", maxWidth = 70),
-    p_pkg = p_coldef("P (raw)", dark = dark),
-    chisq_int = num_coldef("Chi-square", 2),
+    p_pkg = p_coldef("P (raw)", dark = dark, est = est),
+    chisq_int = num_coldef("Chi-square", 2, est = est, ne = NE_TEXT),
     df_int = reactable::colDef(name = "df", align = "right", maxWidth = 70),
-    p_int = p_coldef("P (raw)", dark = dark)),
+    p_int = p_coldef("P (raw)", dark = dark, est = est), estimable = EST_COL),
     columnGroups = list(
       reactable::colGroup("Change over time only (joint Wald; interaction terms)",
                           c("chisq_int", "df_int", "p_int"), header = tip_header(TIPS$joint_wald)),
-      reactable::colGroup("Level and shape (adds the reference-week difference; sensitivity)",
+      reactable::colGroup(sprintf("Level and shape (adds the reference-%s difference; sensitivity)", tu()$pt),
                           c("chisq_pkg", "df_pkg", "p_pkg"))))
 }
 
@@ -172,21 +195,23 @@ slopes_table_df <- function(s, ref = NULL) {
     ord <- arm_display_order(c(s$arm, s$versus), ref)
     s <- s[order(!s$vs_reference, match(s$arm, ord), match(s$versus, ord)), , drop = FALSE]
   }
+  est <- row_estimable(s)
   data.frame(Comparison = s$pair, Group = s$group,
-             or = s$or, ci = fmt_ci(s$lo, s$hi), se = s$se, z = s$z, p = s$p_tukey,
-             stringsAsFactors = FALSE)
+             or = s$or, ci = fmt_ci_est(s$lo, s$hi, est), se = s$se, z = s$z, p = s$p_tukey,
+             estimable = est, stringsAsFactors = FALSE)
 }
 
 # The effect scale travels as attr(df, "scale") (odds ratios when absent).
 slopes_reactable <- function(df, dark = FALSE) {
   scale <- attr(df, "scale") %|0|% "odds_ratio"
+  est <- row_estimable(df)
   app_reactable(df, dark = dark, columns = list(
     Group = reactable::colDef(name = "Pairs", minWidth = 90),
-    or = num_coldef(eff_label(scale, "slope"), 3),
+    or = num_coldef(eff_label(scale, "slope"), 3, est = est, ne = NE_TEXT),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef(se_label(scale), 3),
-    z = num_coldef(stat_name(scale_family(scale)), 2),
-    p = p_coldef("P (Tukey)", dark = dark)))
+    se = num_coldef(se_label(scale), 3, est = est),
+    z = num_coldef(stat_name(scale_family(scale)), 2, est = est),
+    p = p_coldef("P (Tukey)", dark = dark, est = est), estimable = EST_COL))
 }
 
 # Family implied by an effect scale (odds ratios are binomial).
@@ -196,42 +221,49 @@ scale_family <- function(scale) if (identical(scale %|0|% "odds_ratio", "odds_ra
 # coefficients; P raw and Holm within the trajectory's slope family).
 slopes_ref_table_df <- function(eff, ref = NULL) {
   e <- order_by_arm(eff[eff$model == "slope", , drop = FALSE], "arm", ref)
-  data.frame(Arm = arm_label(e$arm), or = e$or, ci = fmt_ci(e$lo, e$hi),
+  est <- row_estimable(e)
+  data.frame(Arm = arm_label(e$arm), or = e$or, ci = fmt_ci_est(e$lo, e$hi, est),
              se = e$se, z = e$log_or / e$se, p_raw = e$p_raw, p_holm = e$p_holm,
-             stringsAsFactors = FALSE)
+             estimable = est, stringsAsFactors = FALSE)
 }
 
 slopes_ref_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
+  est <- row_estimable(df)
   or_def <- num_coldef(eff_label(scale, "slope"), 3,
-                       tip = if (identical(scale %|0|% "odds_ratio", "odds_ratio")) TIPS$or_week)
+                       tip = if (identical(scale %|0|% "odds_ratio", "odds_ratio")) tu_sub(TIPS$or_week),
+                       est = est, ne = NE_TEXT)
   app_reactable(df, dark = dark, columns = list(
     or = or_def,
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
-    p_raw = p_coldef("P (raw)", dark = dark),
-    p_holm = p_coldef("P (Holm)", dark = dark)))
+    se = num_coldef(se_label(scale), 3, est = est),
+    z = num_coldef(stat_name(scale_family(scale)), 2, est = est),
+    p_raw = p_coldef("P (raw)", dark = dark, est = est),
+    p_holm = p_coldef("P (Holm)", dark = dark, est = est), estimable = EST_COL))
 }
 
 did_ref_table_df <- function(d, ref = NULL) {
   d <- order_by_arm(d, "arm", ref)
+  est <- row_estimable(d)
   data.frame(Arm = arm_label(d$arm), Week = d$time, or = d$or,
-             ci = fmt_ci(d$lo, d$hi), se = d$se, z = d$log_or / d$se,
+             ci = fmt_ci_est(d$lo, d$hi, est), se = d$se, z = d$log_or / d$se,
              p_raw = d$p_raw, p_holm = d$p_holm,
-             stringsAsFactors = FALSE)
+             estimable = est, stringsAsFactors = FALSE)
 }
 
 did_ref_reactable <- function(df, dark = FALSE) {
   scale <- attr(df, "scale") %|0|% "odds_ratio"
   binom <- identical(scale %|0|% "odds_ratio", "odds_ratio")
+  est <- row_estimable(df)
   or_def <- num_coldef(if (binom) "Ratio of ORs" else eff_label(scale, "did"), 3,
-                       tip = if (binom) TIPS$ror)
+                       tip = if (binom) tu_sub(TIPS$ror), est = est, ne = NE_TEXT)
   app_reactable(df, dark = dark, columns = list(
-    Week = reactable::colDef(name = "Week", align = "right", maxWidth = 80),
+    Week = reactable::colDef(name = tu()$Pt, align = "right", maxWidth = 80),
     or = or_def,
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
-    p_raw = p_coldef("P (raw)", dark = dark),
-    p_holm = p_coldef("P (Holm)", dark = dark)))
+    se = num_coldef(se_label(scale), 3, est = est),
+    z = num_coldef(stat_name(scale_family(scale)), 2, est = est),
+    p_raw = p_coldef("P (raw)", dark = dark, est = est),
+    p_holm = p_coldef("P (Holm)", dark = dark, est = est), estimable = EST_COL))
 }
 
 # All arm-versus-reference interaction terms of one trajectory (both models).
@@ -243,78 +275,101 @@ effects_table_df <- function(eff, ref = NULL, scale = "odds_ratio") {
   data.frame(Model = ifelse(eff$model == "slope", "Continuous-time", "Difference-in-differences"),
              Arm = arm_label(eff$arm),
              Quantity = ifelse(eff$model == "slope", eff_label(scale, "slope"),
-                               sprintf("%s, week %s", did_q, format(eff$time))),
-             or = eff$or, ci = fmt_ci(eff$lo, eff$hi), se = eff$se, z = eff$log_or / eff$se,
-             p_raw = eff$p_raw, p_holm = eff$p_holm, stringsAsFactors = FALSE)
+                               sprintf("%s, %s %s", did_q, tu()$pt, trimws(format(eff$time)))),
+             or = eff$or, ci = fmt_ci_est(eff$lo, eff$hi, row_estimable(eff)),
+             se = eff$se, z = eff$log_or / eff$se,
+             p_raw = eff$p_raw, p_holm = eff$p_holm, estimable = row_estimable(eff),
+             stringsAsFactors = FALSE)
 }
 
 effects_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
+  est <- row_estimable(df)
   app_reactable(df, dark = dark, page = 15, columns = list(
-    or = num_coldef("Estimate", 3),
+    or = num_coldef("Estimate", 3, est = est, ne = NE_TEXT),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
-    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
-    p_raw = p_coldef("P (raw)", dark = dark),
-    p_holm = p_coldef("P (Holm)", dark = dark)))
+    se = num_coldef(se_label(scale), 3, est = est),
+    z = num_coldef(stat_name(scale_family(scale)), 2, est = est),
+    p_raw = p_coldef("P (raw)", dark = dark, est = est),
+    p_holm = p_coldef("P (Holm)", dark = dark, est = est), estimable = EST_COL))
 }
 
 # The package's contrast-of-contrasts table with display labels.
-did_all_table_df <- function(dc, lev, ref) {
+# `est` (optional): estimable flag per row (did_contrast_estimable()); rows
+# FALSE get NA numbers and print "not estimable".
+did_all_table_df <- function(dc, lev, ref, est = NULL) {
   dc <- as.data.frame(dc)
+  if (is.null(est) || length(est) != nrow(dc)) est <- rep(TRUE, nrow(dc))
+  # Longest level first, each swapped for a control-character token before any
+  # label is inserted, so a level contained in another (aPD1 in aPD1+aCTLA4)
+  # never matches inside an earlier replacement.
   relabel <- function(x) {
     out <- as.character(x)
-    for (l in lev[order(-nchar(lev))]) {
-      for (pat in c(paste0("(", l, ")"), l)) {
-        out <- gsub(pat, paste0("{", arm_label(l), "}"), out, fixed = TRUE)
-      }
-    }
-    out <- gsub("\\{([^}]*)\\}", "\\1", out)
-    gsub(" - ", " minus ", out, fixed = TRUE)
+    ord <- lev[order(-nchar(lev))]
+    tok <- vapply(seq_along(ord), function(i) paste0("\001", strrep("\003", i), "\002"), "")
+    for (i in seq_along(ord)) for (pat in c(paste0("(", ord[i], ")"), ord[i]))
+      out <- gsub(pat, tok[i], out, fixed = TRUE)
+    out <- gsub(" - ", " minus ", out, fixed = TRUE)
+    for (i in seq_along(ord)) out <- gsub(tok[i], arm_label(ord[i]), out, fixed = TRUE)
+    out
   }
-  tp <- gsub("timepoint_cat", "week ", as.character(dc$timepoints), fixed = TRUE)
+  tp <- gsub("timepoint_cat", paste0(tu()$pt, " "), as.character(dc$timepoints), fixed = TRUE)
   tp <- gsub(" - ", " minus ", tp, fixed = TRUE)
   stat <- if (!is.null(dc$z.ratio)) dc$z.ratio else dc$t.ratio
+  na_if <- function(x) ifelse(est, x, NA_real_)
   data.frame(Arms = relabel(dc$treatments), Weeks = tp,
-             estimate = dc$estimate, se = dc$SE, z = stat, p = dc$p.value,
-             stringsAsFactors = FALSE)
+             estimate = na_if(dc$estimate), se = na_if(dc$SE), z = na_if(stat),
+             p = na_if(dc$p.value), estimable = est, stringsAsFactors = FALSE)
 }
 
 did_all_reactable <- function(df, dark = FALSE, scale = "odds_ratio") {
   est_lab <- switch(scale %|0|% "odds_ratio", odds_ratio = "Estimate (log odds)",
                     ratio = "Estimate (log scale)", difference = "Estimate")
-  app_reactable(df[order(df$p), , drop = FALSE], dark = dark, columns = list(
-    estimate = num_coldef(est_lab, 3),
-    se = num_coldef(se_label(scale), 3), z = num_coldef(stat_name(scale_family(scale)), 2),
-    p = p_coldef("P (Tukey)", dark = dark)))
+  df <- df[order(df$p), , drop = FALSE]
+  est <- row_estimable(df)
+  app_reactable(df, dark = dark, columns = list(
+    Weeks = reactable::colDef(name = tu()$Pts),
+    estimate = num_coldef(est_lab, 3, est = est, ne = NE_TEXT),
+    se = num_coldef(se_label(scale), 3, est = est),
+    z = num_coldef(stat_name(scale_family(scale)), 2, est = est),
+    p = p_coldef("P (Tukey)", dark = dark, est = est), estimable = EST_COL))
 }
 
-emm_table_df <- function(e, ref) {
-  e <- order_by_arm(as.data.frame(e), "treatment", ref)
+# `est` (optional): estimable flag per row of `e` (emm_estimable()); rows FALSE
+# (degenerate arm-by-week cells) get NA and print "not estimable".
+emm_table_df <- function(e, ref, est = NULL) {
+  e <- as.data.frame(e)
+  e$estimable <- if (is.null(est) || length(est) != nrow(e)) TRUE else est
+  for (col in intersect(c("prob", "asymp.LCL", "asymp.UCL", "response", "emmean",
+                          "lower.CL", "upper.CL"), names(e)))
+    e[[col]][!e$estimable] <- NA
+  e <- order_by_arm(e, "treatment", ref)
   # Gaussian fits: means on the outcome scale (geometric means when logged).
   if (is.null(e$prob)) {
     m <- if (!is.null(e$response)) e$response else e$emmean
     return(data.frame(Arm = arm_label(e$treatment, ref),
                       Week = as.numeric(as.character(e$timepoint_cat)),
                       mean = m, lo = e$lower.CL, hi = e$upper.CL,
-                      stringsAsFactors = FALSE))
+                      estimable = e$estimable, stringsAsFactors = FALSE))
   }
   data.frame(Arm = arm_label(e$treatment, ref),
              Week = as.numeric(as.character(e$timepoint_cat)),
              pct = 100 * e$prob, lo = 100 * e$asymp.LCL, hi = 100 * e$asymp.UCL,
-             stringsAsFactors = FALSE)
+             estimable = e$estimable, stringsAsFactors = FALSE)
 }
 
 emm_reactable <- function(df, unit = "unit", dark = FALSE, label = NULL) {
+  est <- row_estimable(df)
   if ("mean" %in% names(df))
     return(app_reactable(df, dark = dark, columns = list(
-      Week = reactable::colDef(align = "right"),
-      mean = num_coldef(label %|0|% "Mean", 3),
-      lo = num_coldef("95% CI lower", 3),
-      hi = num_coldef("95% CI upper", 3))))
+      Week = reactable::colDef(name = tu()$Pt, align = "right"),
+      mean = num_coldef(label %|0|% "Mean", 3, est = est, ne = NE_TEXT),
+      lo = num_coldef("95% CI lower", 3, est = est),
+      hi = num_coldef("95% CI upper", 3, est = est), estimable = EST_COL)))
   app_reactable(df, dark = dark, columns = list(
-    Week = reactable::colDef(align = "right"),
-    pct = num_coldef(sprintf("Fitted frequency (%%), typical %s", unit), 4),
-    lo = num_coldef("95% CI lower (%)", 4),
-    hi = num_coldef("95% CI upper (%)", 4)))
+    Week = reactable::colDef(name = tu()$Pt, align = "right"),
+    pct = num_coldef(sprintf("Fitted frequency (%%), typical %s", unit), 4, est = est, ne = NE_TEXT),
+    lo = num_coldef("95% CI lower (%)", 4, est = est),
+    hi = num_coldef("95% CI upper (%)", 4, est = est), estimable = EST_COL))
 }
 
 diag_table_df <- function(dg) {
@@ -379,7 +434,7 @@ singular_note <- function(dg) {
 fit_warnings_ui <- function(w, dg = NULL) {
   sing <- singular_note(dg)
   if (!length(w)) return(shiny::div(class = "small text-muted mt-2",
-    if (is.null(sing)) "No warnings were raised while fitting this trajectory."
+    if (is.null(sing)) "No warnings were raised while fitting this cluster."
     else paste(sing, "No other warnings.")))
   shiny::div(class = "small mt-2", if (!is.null(sing)) shiny::div(sing),
              shiny::tags$b("Warnings raised while fitting:"),
@@ -393,6 +448,7 @@ design_reactable <- function(dc, dark = FALSE) {
   lvl_style <- function(v) switch(v,
     error = list(color = err, fontWeight = 700),
     warning = list(color = warn, fontWeight = 600), list(color = info))
+  if (!is.null(dc) && "scope" %in% names(dc)) dc$scope <- cluster_label(dc$scope)   # "all": All units
   app_reactable(dc, page = 15, dark = dark, columns = list(
     level = reactable::colDef(name = "Level", style = lvl_style, maxWidth = 100),
     scope = reactable::colDef(name = "Scope", maxWidth = 120),

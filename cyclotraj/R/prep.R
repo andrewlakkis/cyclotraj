@@ -404,7 +404,7 @@ prepare_clone_data <- function(data,
 #'   generic names \code{Control} (the reference; pass
 #'   \code{treatment_ref = "Control"}), \code{Drug A}, \code{Drug B} and
 #'   \code{Combination}; trajectory
-#'   labels are \code{"Traj 1"} to \code{"Traj 6"}. For
+#'   labels are \code{"Cluster 1"} to \code{"Cluster 6"}. For
 #'   \code{type = "continuous"}, a data frame with columns \code{unit_id},
 #'   \code{subject_id}, \code{treatment}, \code{week}, \code{volume},
 #'   \code{cluster}.

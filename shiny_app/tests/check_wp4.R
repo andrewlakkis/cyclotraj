@@ -34,19 +34,19 @@ ok(identical(levels(hd$arm_lab), arm_label(want[-1])), "heatmap columns in displ
 fd <- fig3_data(res, "holm")
 ok(identical(fd$arms, want), "Figure 3 legend and rows in display order")
 ok(identical(attr(summary_table(res, "holm"), "arms"), want[-1]), "summary table arm groups in display order")
-e1 <- res$effects[res$effects$trajectory == "Traj 1", , drop = FALSE]
+e1 <- res$effects[res$effects$trajectory == "Cluster 1", , drop = FALSE]
 ok(identical(slopes_ref_table_df(e1, ref)$Arm, arm_label(want[-1])), "slope table rows in display order")
-ok(identical(unique(did_ref_table_df(did_vs_ref(res$trajectories[["Traj 1"]], ref), ref)$Arm),
+ok(identical(unique(did_ref_table_df(did_vs_ref(res$trajectories[["Cluster 1"]], ref), ref)$Arm),
              arm_label(want[-1])), "DiD table rows in display order")
-ok(identical(unique(emm_table_df(res$trajectories[["Traj 1"]]$emmeans, ref)$Arm), arm_label(want, ref)),
+ok(identical(unique(emm_table_df(res$trajectories[["Cluster 1"]]$emmeans, ref)$Arm), arm_label(want, ref)),
    "marginal means table rows in display order")
-ok(identical(unique(wald_table_df(res$omnibus, "Traj 1", ref)$Arm), arm_label(want[-1])),
+ok(identical(unique(wald_table_df(res$omnibus, "Cluster 1", ref)$Arm), arm_label(want[-1])),
    "omnibus table rows in display order")
-sub1 <- droplevels(res$data[res$data$trajectory == "Traj 1", , drop = FALSE])
-pf <- plot_fit(sub1, res$trajectories[["Traj 1"]]$continuous, "c")
+sub1 <- droplevels(res$data[res$data$trajectory == "Cluster 1", , drop = FALSE])
+pf <- plot_fit(sub1, res$trajectories[["Cluster 1"]]$continuous, "c")
 ok(identical(sub(" \\(n=.*$", "", levels(pf$layers[[3]]$data$treatment_label)), arm_label(want, ref)),
    "fitted-curve facets in display order")
-pe <- plot_emm(res$trajectories[["Traj 1"]])
+pe <- plot_emm(res$trajectories[["Cluster 1"]])
 ok(identical(levels(pe$data$treatment), want), "marginal means legend in display order")
 pal1 <- arm_palette(c("Zed", "Alpha")); pal2 <- arm_palette(c("Alpha", "Zed"))
 ok(identical(pal1[["Zed"]], pal2[["Zed"]]), "unknown arm colours do not depend on display order")
@@ -57,8 +57,8 @@ sw <- regmatches(ui, regexpr('<input[^>]*id="explore-log_y"[^>]*>', ui))
 ok(length(sw) == 1 && grepl("checked", sw), "Explore log-scale switch is on by default")
 
 ## ---- 3. significance legend keys always render --------------------------------------
-e3 <- res$effects[res$effects$trajectory == "Traj 2", , drop = FALSE]
-ok(!any(apply_rule(e3[e3$model == "did", ], "holm")$sig), "Traj 2 DiD has no Holm-significant week (test case)")
+e3 <- res$effects[res$effects$trajectory == "Cluster 2", , drop = FALSE]
+ok(!any(apply_rule(e3[e3$model == "did", ], "holm")$sig), "Cluster 2 DiD has no Holm-significant week (test case)")
 for (nm in c("did_week", "forest", "across")) {
   p <- switch(nm, did_week = plot_did_by_week(e3, ref, "holm"), forest = plot_forest_vs_ref(e3, ref, "holm"),
               across = plot_arm_across(res, "Drug B", "holm"))

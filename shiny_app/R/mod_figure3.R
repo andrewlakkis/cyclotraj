@@ -138,8 +138,8 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       r <- res()
       shiny::tagList(
         shiny::div(class = "small text-muted mb-1",
-          sprintf("Reference: %s, week %s. Significance: %s.",
-                  arm_label(ref()), levels(r$data$timepoint_cat)[1],
+          sprintf("Reference: %s, %s %s. Significance: %s.",
+                  arm_label(ref()), tu()$pt, levels(r$data$timepoint_cat)[1],
                   if (identical(rule(), "raw")) "unadjusted P < 0.05"
                   else paste0(HOLM_RULE_TEXT, ", P < 0.05"))),
         # Daggers in the figure mark results from these fits.
