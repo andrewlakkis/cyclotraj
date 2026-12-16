@@ -67,11 +67,18 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
     })
     shiny::outputOptions(output, "gloss", suspendWhenHidden = FALSE)
 
+    # The user's ticks are kept only while the arm set is unchanged (a refit,
+    # a rule change). A different dataset (another arm set) starts with every
+    # arm ticked: keeping only the arms two datasets share would silently drop
+    # the others (e.g. Combination after visiting the continuous example).
+    last_arm_set <- shiny::reactiveVal(NULL)
     output$arms_ui <- shiny::renderUI({
       a <- non_ref()
       if (!length(a)) return(NULL)
       cur <- shiny::isolate(input$arms)
-      sel <- if (length(intersect(cur, a))) intersect(cur, a) else a
+      same_set <- identical(sort(a), sort(shiny::isolate(last_arm_set())))
+      last_arm_set(a)
+      sel <- if (same_set && length(intersect(cur, a))) intersect(cur, a) else a
       shiny::checkboxGroupInput(session$ns("arms"), "Arms shown", choices = arm_choices(a, ref()),
                                 selected = sel, inline = TRUE)
     })
@@ -83,7 +90,9 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
     arms_in <- shiny::reactive({
       a <- non_ref(); v <- input$arms
       keep <- intersect(a, v)
-      if (is.null(v) || !length(keep)) a else keep
+      # Checkboxes still showing another dataset's arms (before arms_ui is
+      # redrawn) count as "every arm", like the redrawn checkboxes will.
+      if (is.null(v) || !length(keep) || length(setdiff(v, a))) a else keep
     })
     # Changes only when the arm set does: the checkboxes reporting the same
     # arms on first showing the tab must not redraw the figure.

@@ -318,4 +318,40 @@ ok(fig3_height_px(1300, 2, 2) < fig3_height_px(1300, 6, 2) + 200 &&
 ok(fig3_height_px(888, 2, 2) <= 1400 && fig3_height_px(888, 1, 3) <= 1750 &&
    fig3_height_px(888, 2, 2) < fig3_height_px(888, 6, 2),
    "1-2 trajectories: flatter panels, figure no taller than the 6-trajectory one")
+
+## ---- Arms shown: switching datasets must not drop an arm ----
+# Reviewer path: example (4 arms) -> continuous example (no Combination) ->
+# example again left Combination unticked. A new arm set now ticks every arm;
+# the user's ticks survive only while the arm set is unchanged.
+ex_fit <- readRDS("shiny_app/data/example_fit.rds")
+ex_fit <- if (inherits(ex_fit, "cyclotraj_analysis")) ex_fit else ex_fit$analysis
+three <- ex_fit
+three$data <- droplevels(ex_fit$data[ex_fit$data$treatment != "Combination", , drop = FALSE])
+ticked <- function(html) {
+  m <- regmatches(html, gregexpr('value="[^"]+"( checked="checked")?', html))[[1]]
+  sub('value="([^"]+)".*', "\\1", m[grepl("checked", m)])
+}
+cur <- shiny::reactiveVal(ex_fit)
+shiny::testServer(mod_figure3_server, args = list(
+  fit = list(analysis = shiny::reactive(cur()), key = shiny::reactive(digest::digest(names(cur()$data))),
+             stale = shiny::reactive(FALSE), state = shiny::reactive("fitted"),
+             template_structure = shiny::reactive("nested"), family = shiny::reactive("binomial")),
+  rule = shiny::reactive("holm")), {
+    t1 <- ticked(output$arms_ui$html)
+    ok(setequal(t1, c("Combination", "Drug A", "Drug B")), "Arms shown: every arm ticked on first showing")
+    session$setInputs(arms = t1)
+    cur(three); session$flushReact()
+    t2 <- ticked(output$arms_ui$html)
+    ok(setequal(t2, c("Drug A", "Drug B")), "Arms shown: other dataset ticks its own arms")
+    session$setInputs(arms = t2)
+    cur(ex_fit); session$flushReact()
+    t3 <- ticked(output$arms_ui$html)
+    ok(setequal(t3, c("Combination", "Drug A", "Drug B")),
+       "Arms shown: back on the example, Combination is ticked again")
+    session$setInputs(arms = c("Combination", "Drug A"))
+    ex_b <- ex_fit; attr(ex_b, "refit") <- TRUE
+    cur(ex_b); session$flushReact()
+    ok(setequal(ticked(output$arms_ui$html), c("Combination", "Drug A")),
+       "Arms shown: an untick survives a refit with the same arms")
+  })
 cat("all Summary figure checks passed\n")
