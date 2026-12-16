@@ -86,7 +86,7 @@ for (st in c("nested", "subject")) {
   ok(nrow(p) == nrow(d) && nlevels(p$treatment) == 4, sprintf("%s template prepares (4 arms)", st))
 }
 ok(identical(unname(FIELD_LABELS[c("clone", "patient", "treatment", "total", "trajectory")]),
-   c("Unit (e.g. clone)", "Subject (e.g. patient)", "Group (e.g. treatment arm)",
+   c("Unit (e.g. clone)", "Subject (e.g. patient)", "Arm (treatment group)",
      "Total (denominator)", "Trajectory (optional)")), "generic mapping labels")
 
 ## ---- tables: names and Inf columns ---------------------------------------------------
@@ -188,9 +188,23 @@ ok(!grepl("ov-step", ov_html), "Overview UI has no numbered step row (the schema
 ok(any(grepl("run separately for each trajectory", sch, fixed = TRUE)) &&
    !any(grepl("each group (or trajectory)", sch, fixed = TRUE)),
    "schematic bracket says trajectory, not group")
+ok(!any(grepl("group", grep("^[^%]", sch, value = TRUE), fixed = TRUE)) &&
+   any(grepl("Test arm differences", sch, fixed = TRUE)) && any(grepl("\\fSb arm}", sch, fixed = TRUE)),
+   "schematic says arm, not group (column, panel 3 title, caption)")
 ok(!grepl("P = |p = |p < ", ov_html), "Overview UI shows no P values")
 ok(!has_dash(c(ov_html, PIPELINE_ALT, OVERVIEW_LEAD, OVERVIEW_TRAJ)), "Overview text has no em/en dashes")
 ok(grepl("A trajectory is a group of units", ov_html, fixed = TRUE), "Overview says what a trajectory is")
+ok(grepl("clustering method such as", ov_html, fixed = TRUE) &&
+   grepl('href="https://doi.org/10.1016/j.ccell.2024.08.007"', ov_html, fixed = TRUE) &&
+   grepl("Cyclone</a>;", ov_html, fixed = TRUE), "Overview explains Cyclone with a link to its paper")
+ok(grepl("observed subjects", fits_help_text("subject")) && grepl("typical subject,", fits_help_text("subject")) &&
+   grepl("observed units", fits_help_text("nested")), "Fits help names subjects or units by the data")
+sb_html <- as.character(mod_data_ui("data"))
+ok(grepl("No unit level (one series per subject)", sb_html, fixed = TRUE) && !grepl("(forced)", sb_html, fixed = TRUE),
+   "locked unit-level switch reads plainly")
+ok(identical(names(template_df("nested"))[3], "arm") && identical(names(template_df("subject"))[2], "arm") &&
+   grepl("subject, arm, timepoint", upload_columns_line("subject"), fixed = TRUE),
+   "template and upload prompts call the column arm")
 ok(file.exists("shiny_app/www/pipeline_dark.svg") && grepl('src="pipeline_dark.svg"', ov_html, fixed = TRUE) &&
    any(grepl("pipeline-dark", readLines("shiny_app/www/app.css", warn = FALSE), fixed = TRUE)),
    "Overview has a dark-mode schematic swapped in by the theme")

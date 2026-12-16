@@ -41,11 +41,11 @@ repository. No real subject data is distributed with this package.
 \code{type = "continuous"} instead reads a synthetic continuous-outcome
 example for the Gaussian path (\code{data-raw/make_example_continuous.R}):
 144 units in 16 subjects, every subject carrying all three arms
-(\code{ctrl}, \code{drug_A}, \code{drug_B}) with 3 units per arm, measured
+(\code{Control}, \code{Drug A}, \code{Drug B}) with 3 units per arm, measured
 weekly over weeks 0-4, with 15\% of units dropping out after week 3. Each
 subject belongs to cluster \code{"G1"} or \code{"G2"} (the trajectory
 analogue). On the log scale the control arm grows 0.35 per week;
-\code{drug_A} lowers that slope by 0.30 in G1 and 0.10 in G2 (with a
-subject-level random \code{drug_A}-by-time SD of 0.10), and \code{drug_B}
+\code{Drug A} lowers that slope by 0.30 in G1 and 0.10 in G2 (with a
+subject-level random \code{Drug A}-by-time SD of 0.10), and \code{Drug B}
 has no effect.
 }

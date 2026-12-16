@@ -42,17 +42,20 @@ fig3_headers <- function(res) {
   out[match(natural_order(out$trajectory), out$trajectory), , drop = FALSE]
 }
 
-# Column header text: name, direction, then the counts in words, "n = 72
-# units" and "<reference arm> (reference), n = 24 units"; short = TRUE (narrow
-# columns) shortens the last line to "reference n = 24". Non-breaking spaces
-# keep "n = 24" together.
-fig3_header_text <- function(traj, direction, n, n_ref, ref, structure = "nested", short = FALSE) {
-  nb <- function(k) sprintf("n\u00a0=\u00a0%d", k)
-  nouns <- function(k) vapply(k, function(v) unit_noun(structure, v), character(1))
-  ref_line <- if (isTRUE(short)) paste("reference", nb(n_ref))
-              else sprintf("%s, %s %s", arm_label(ref, ref), nb(n_ref), nouns(n_ref))
-  sprintf("%s\n%s\n%s %s\n%s", ifelse(traj == "all", "All data", traj), direction,
-          nb(n), nouns(n), ref_line)
+# Column header text, two or three short lines: "Traj 3: peak wk 9" (or
+# "Traj 1: contracting"), then the counts "104 units (24 reference)".
+# form 1 is the full text; narrower columns take the first form that fits
+# (plot_figure3()): 2 abbreviates "(24 ref.)", 3 also puts the pattern on its
+# own line, 4 also drops the noun ("104 (24 ref.)"). Non-breaking spaces keep
+# "wk 9" and "24 ref." together.
+fig3_header_text <- function(traj, direction, n, n_ref, ref, structure = "nested", form = 1L) {
+  nouns <- vapply(n, function(v) unit_noun(structure, v), character(1))
+  name <- ifelse(traj == "all", "All data", traj)
+  what <- ifelse(direction == "Contracting", "contracting",
+                 gsub(" ", "\u00a0", sub("^Expanding, ", "", direction)))
+  refs <- if (form >= 2) sprintf("(%d\u00a0ref.)", n_ref) else sprintf("(%d\u00a0reference)", n_ref)
+  counts <- if (form >= 4) sprintf("%d %s", n, refs) else sprintf("%d %s %s", n, nouns, refs)
+  sprintf(if (form >= 3) "%s\n%s\n%s" else "%s: %s\n%s", name, what, counts)
 }
 
 # Data behind both rows (also used by the tests).
@@ -184,16 +187,19 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   strip_pt <- base_size * 0.85
   # A dagger after the name marks a trajectory with a fit that did not
   # converge; the caption's dagger note names the fit.
-  # The full reference line where it fits the column on one line, else the
-  # short "reference n = 24".
+  # Column headers: the first (fullest) form whose lines all fit the column,
+  # the same form for every column (fig3_header_text()).
   hd <- fd$headers
-  ref_line <- sprintf("%s, n\u00a0=\u00a0%d %s", arm_label(ref, ref), hd$n_ref,
-                      vapply(hd$n_ref, function(v) unit_noun(analysis_structure(res), v), character(1)))
-  hdr <- fig3_header_text(hd$trajectory, hd$direction, hd$n_units, hd$n_ref, ref,
-                          analysis_structure(res),
-                          short = any(text_px(ref_line, strip_pt, TRUE) > col_px))
   nc_traj <- fd$headers$trajectory %in% nonconverged_trajectories(res)
-  hdr[nc_traj] <- sub("^([^\n]*)", "\\1\u2020", hdr[nc_traj])
+  hdr_form <- function(form) {
+    h <- fig3_header_text(hd$trajectory, hd$direction, hd$n_units, hd$n_ref, ref,
+                          analysis_structure(res), form = form)
+    h[nc_traj] <- sub("^([^:\n]*)", "\\1\u2020", h[nc_traj])
+    h
+  }
+  fits_col <- function(h) all(text_px(unlist(strsplit(h, "\n", fixed = TRUE)), strip_pt, TRUE) <= col_px)
+  hdr <- hdr_form(4L)
+  for (form in 1:3) if (fits_col(h <- hdr_form(form))) { hdr <- h; break }
   hdr_lab <- stats::setNames(wrap_px(hdr, col_px, strip_pt, TRUE, commas = TRUE), trajs)
   ftraj <- function(x) factor(x, levels = trajs)
   # Colours over every arm of the data, so hiding an arm never recolours the
@@ -280,6 +286,11 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   slope_bad <- vapply(bad, function(b) "continuous" %in% b, logical(1))
   lb$label <- ifelse(lb$show & lb$sig & slope_bad, sub("/wk,", paste0("/wk", dag, ","), lb$label,
                                                          fixed = TRUE), lb$label)
+  # Several significant DiD weeks share one line where the column is wide
+  # enough ("wk 3: 1.83, P < 0.001; wk 6: ..."), else one week per line.
+  joined <- gsub("\n", "; ", lb$label, fixed = TRUE)
+  one_line <- lb$show & grepl("\n", lb$label, fixed = TRUE) & text_px(joined, cell_pt) <= cell_px
+  lb$label[one_line] <- joined[one_line]
   lb$label <- ifelse(lb$show, wrap_px(lb$label, cell_px, cell_pt, FALSE, commas = TRUE), "")
   nouns <- vapply(lb$n_units, function(n) unit_noun(analysis_structure(res), n), character(1))
   tag_pre <- ifelse(is.na(lb$tag), "", paste0(lb$tag, ifelse(tag_bad, dag, ""), ", "))
@@ -322,11 +333,9 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
   }
   xr <- range(weeks); xpad <- 0.06 * max(diff(xr), 1)
   x_left <- xr[1] - xpad; x_right <- xr[2] + xpad
-  # Row B y title: the DiD effect named as everywhere else in the app
-  # (eff_label(): ratio of odds ratios, ratio of geometric-mean fold changes,
-  # or difference in differences), wrapped to about the panel height.
-  ytitle <- paste0(wrap_px(eff_label(scale, "did"), 0.95 * fig3_col_w(W, n_tr), base_size),
-                   sprintf("\n(week t vs week %s%s)", format(rw), if (ratio) ", log scale" else ""))
+  # Row B y title (fig3_axis_title()), shared by the arm rows (collected by
+  # patchwork): wrapped at word boundaries to about the height of those rows.
+  ytitle <- fig3_axis_title(scale, rw, fig3_rows_span(W, n_tr, length(fd$non_ref)), base_size)
 
   row_plot <- function(a, first, last) {
     col <- arm_pal[[a]]
@@ -420,7 +429,9 @@ plot_figure3 <- function(res, rule = "holm", arms = NULL, log_y = TRUE, base_siz
         "Significance: ", if (identical(rule, "raw")) "unadjusted P < 0.05" else
           paste0(HOLM_RULE_TEXT, ", P < 0.05"),
         " (filled / solid = significant, open / dashed = not). Reference arm: ",
-        arm_label(ref), "; reference week:\u00a0", format(rw), ". Above each panel in B: ",
+        arm_label(ref), "; reference week:\u00a0", format(rw), ". Column headers: number of ",
+        unit_noun(analysis_structure(res)), " (number in the reference arm).",
+        " Above each panel in B: ",
         slope_txt, " and its P where significant (for DiD-only cells, the significant ",
         "week(s)), then the model(s) detecting a difference (both / slope only / DiD only) and the ",
         unit_noun(analysis_structure(res)), " in that arm.",
@@ -449,22 +460,53 @@ fig3_effect_gloss <- function(scale = "odds_ratio") {
           tolower(eff_label(scale, "did")), nul, what, nul)
 }
 
+# Row B y title: the DiD effect named as everywhere else in the app
+# (eff_label()), then "(week t vs week 0, log scale)". Where the full name
+# does not fit `span_px` (the height of the arm rows) on one line, the shorter
+# "Ratio of fold changes" moves "geometric means" into the parenthesis. Each
+# part wraps at word boundaries only.
+fig3_axis_title <- function(scale, ref_week = 0, span_px = NULL, base_size = 13) {
+  scale <- scale %|0|% "odds_ratio"
+  name <- eff_label(scale, "did")
+  gm <- ""
+  if (identical(scale, "ratio") && !is.null(span_px) && text_px(name, base_size) > span_px) {
+    name <- "Ratio of fold changes"; gm <- "geometric means, "
+  }
+  paren <- sprintf("(%sweek t vs week %s%s)", gm, format(ref_week),
+                   if (is_ratio_scale(scale)) ", log scale" else "")
+  paste0(wrap_px(name, span_px, base_size), "\n", wrap_px(paren, span_px, base_size, commas = TRUE))
+}
+# Height in px of the arm rows' panels (with the gaps between rows), along
+# which the shared row B y title runs.
+fig3_rows_span <- function(width, n_traj, n_arms) {
+  k <- max(1, n_arms)
+  k * 1.05 * fig3_col_w(width, n_traj) + (k - 1) * 100
+}
+
 # On-screen size of the Figure-3 view. The column width drives the panel
-# height up to FIG3_PANEL_CAP px (FIG3_FEW_CAP px with 1 or 2 trajectories,
-# whose wide columns take flatter panels), so few (wide) trajectories give
+# height up to FIG3_PANEL_CAP px (FIG3_FEW_CAP px with 2 trajectories and
+# FIG3_ONE_CAP px with 1, whose wide columns take flatter panels), so few (wide) trajectories give
 # compact panels rather than a very tall figure. Row A adds the title, legend and its
-# four-line column headers (320 px with the caption); each arm row adds its
-# title and the text strips above its panels (about 200 px, up to four strip
-# lines in narrow columns) to the panel itself.
+# two- or three-line column headers (300 px with the caption); each arm row
+# adds its title and the text strips above its panels to the panel itself:
+# about FIG3_ROW_TEXT px (up to four strip lines in narrow columns), or
+# FIG3_ROW_TEXT_WIDE px in columns at least FIG3_WIDE_COL px wide, whose
+# strips take one or two lines.
 # www/plot_size.js uses the same formula.
 FIG3_MIN_WIDTH <- 900
 FIG3_PANEL_CAP <- 240
 FIG3_FEW_CAP <- 140
+FIG3_ONE_CAP <- 110
+FIG3_ROW_TEXT <- 200
+FIG3_ROW_TEXT_WIDE <- 150
+FIG3_WIDE_COL <- 300
 fig3_col_w <- function(width, n_traj)
-  min(if (n_traj <= 2) FIG3_FEW_CAP else FIG3_PANEL_CAP, width / max(1, n_traj))
+  min(if (n_traj <= 1) FIG3_ONE_CAP else if (n_traj == 2) FIG3_FEW_CAP else FIG3_PANEL_CAP,
+      width / max(1, n_traj))
 fig3_height_px <- function(width, n_traj, n_arms) {
   col_w <- fig3_col_w(width, n_traj)
-  round(320 + 1.7 * col_w + max(1, n_arms) * (1.05 * col_w + 200))
+  row_text <- if (width / max(1, n_traj) >= FIG3_WIDE_COL) FIG3_ROW_TEXT_WIDE else FIG3_ROW_TEXT
+  round(300 + 1.7 * col_w + max(1, n_arms) * (1.05 * col_w + row_text))
 }
 
 # Suggested device size (inches) for a figure with n trajectories and k arms.

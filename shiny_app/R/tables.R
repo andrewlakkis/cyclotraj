@@ -181,7 +181,7 @@ slopes_table_df <- function(s, ref = NULL) {
 slopes_reactable <- function(df, dark = FALSE) {
   scale <- attr(df, "scale") %|0|% "odds_ratio"
   app_reactable(df, dark = dark, columns = list(
-    Group = reactable::colDef(name = "Group", minWidth = 90),
+    Group = reactable::colDef(name = "Pairs", minWidth = 90),
     or = num_coldef(eff_label(scale, "slope"), 3),
     ci = reactable::colDef(name = CI_HEAD, align = "right"),
     se = num_coldef(se_label(scale), 3),

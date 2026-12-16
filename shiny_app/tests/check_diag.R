@@ -67,7 +67,7 @@ check_design(res_s, "binomial subject", "subject")
 
 ## ---- Gaussian, nested and one series per subject --------------------------------------
 raw <- cyclotraj::read_example_data("continuous")
-g <- prepare_for_app(raw, CONTINUOUS_EXAMPLE_COLS, treatment_ref = "ctrl", family = "gaussian",
+g <- prepare_for_app(raw, CONTINUOUS_EXAMPLE_COLS, treatment_ref = "Control", family = "gaussian",
                      transform = "log", offset = 1)
 g1 <- g[g$trajectory == "G1", , drop = FALSE]; g1$trajectory <- droplevels(g1$trajectory)
 res_g <- enrich_analysis(safe_run_analysis(g1, FALSE))
@@ -76,7 +76,7 @@ ok(grepl("SD unit intercept", html_of(diag_reactable(diag_table_df(res_g$diagnos
    "gaussian nested: model-scale headers")
 # one series per subject: each unit becomes its own subject
 gs <- prepare_for_app(raw, modifyList(CONTINUOUS_EXAMPLE_COLS, list(clone = NULL, patient = "unit_id")),
-                      treatment_ref = "ctrl", family = "gaussian", transform = "log", offset = 1,
+                      treatment_ref = "Control", family = "gaussian", transform = "log", offset = 1,
                       structure = "subject")
 res_gs <- enrich_analysis(safe_run_analysis(gs, TRUE, structure = "subject"))
 check_design(res_gs, "gaussian subject", "subject")

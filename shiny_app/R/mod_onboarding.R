@@ -4,7 +4,7 @@
 # =============================================================================
 
 # Generic template columns (all recognised by guess_columns()).
-TEMPLATE_NAMES <- c(clone = "unit", patient = "subject", treatment = "group",
+TEMPLATE_NAMES <- c(clone = "unit", patient = "subject", treatment = "arm",
                     timepoint = "timepoint", count = "count", total = "total",
                     trajectory = "trajectory")
 
@@ -17,10 +17,10 @@ template_df <- function(structure = "nested") {
     keep_ids <- unlist(lapply(split(d[[cc$patient]], d[[cc$treatment]]),
                               function(x) utils::head(unique(x), 2)))
     d <- d[d[[cc$patient]] %in% keep_ids, , drop = FALSE]
-    out <- data.frame(subject = d[[cc$patient]], group = d[[cc$treatment]],
+    out <- data.frame(subject = d[[cc$patient]], arm = d[[cc$treatment]],
                       timepoint = d[[cc$timepoint]], count = d[[cc$count]],
                       total = d[[cc$total]], stringsAsFactors = FALSE)
-    return(out[order(out$group, out$subject, out$timepoint), , drop = FALSE])
+    return(out[order(out$arm, out$subject, out$timepoint), , drop = FALSE])
   }
   d <- cyclotraj::read_example_data()
   cc <- DEFAULT_COLS
@@ -32,10 +32,10 @@ template_df <- function(structure = "nested") {
   short <- stats::setNames(sprintf("unit_%02d", seq_along(unique(d[[cc$clone]]))),
                            unique(d[[cc$clone]]))
   out <- data.frame(unit = unname(short[d[[cc$clone]]]), subject = d[[cc$patient]],
-                    group = d[[cc$treatment]], timepoint = d[[cc$timepoint]],
+                    arm = d[[cc$treatment]], timepoint = d[[cc$timepoint]],
                     count = d[[cc$count]], total = d[[cc$total]],
                     trajectory = d[[cc$trajectory]], stringsAsFactors = FALSE)
-  out <- out[order(out$group, out$unit, out$timepoint), , drop = FALSE]
+  out <- out[order(out$arm, out$unit, out$timepoint), , drop = FALSE]
   rownames(out) <- NULL
   out
 }
@@ -67,8 +67,8 @@ empty_state_card <- function(ns, structure = "nested") {
         if (subject) "one row per subject and timepoint." else
           "one row per unit, subject and timepoint."),
       shiny::p(class = "small mb-2", if (subject)
-        "Columns: subject, group, timepoint, count, total." else
-        "Columns: unit, subject, group, timepoint, count, total, optional trajectory."),
+        "Columns: subject, arm, timepoint, count, total." else
+        "Columns: unit, subject, arm, timepoint, count, total, optional trajectory."),
       shiny::p(class = "small text-muted mb-1", "Example rows",
         if (subject) "(synthetic subject-level demo):" else "(bundled synthetic example):"),
       html_table(ex),

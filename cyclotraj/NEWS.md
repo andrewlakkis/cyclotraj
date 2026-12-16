@@ -6,6 +6,10 @@
   story names: `Control` (the reference), `Drug A`, `Drug B` and
   `Combination`. Only the labels change; every count is identical. Code that
   passed `treatment_ref = "arm_A"` should pass `treatment_ref = "Control"`.
+* The continuous example's arms are renamed from `ctrl`, `drug_A` and
+  `drug_B` to `Control` (the reference), `Drug A` and `Drug B`, matching the
+  count example. Only the labels change; every value is identical. Code that
+  passed `treatment_ref = "ctrl"` should pass `treatment_ref = "Control"`.
 
 ## Shiny app
 

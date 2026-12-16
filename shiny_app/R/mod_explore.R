@@ -9,6 +9,14 @@ EXPLORE_TABLES <- c("Joint Wald tests (omnibus, secondary)" = "omnibus",
                     "Marginal means (emmeans)" = "emm",
                     "Effects versus the reference (both models)" = "effects")
 
+# Fits help sentence; the noun follows the data (units, or subjects when each
+# subject has one series).
+fits_help_text <- function(structure = "nested") sprintf(paste(
+  "Thin lines are observed %s; the coloured line and band are the fit for a typical %s,",
+  "solid for continuous-time and dashed for difference-in-differences, and disagreement",
+  "between them means non-linear dynamics."),
+  unit_noun(structure, 2), unit_noun(structure, 1))
+
 mod_explore_ui <- function(id) {
   ns <- shiny::NS(id)
   dl <- function(nm, label = "CSV") shiny::downloadButton(ns(nm), label, class = "btn-sm")
@@ -30,9 +38,8 @@ mod_explore_ui <- function(id) {
       bslib::nav_panel(tab_title("Fits", TIPS$fits), value = "fits",
         icon = fontawesome::fa("chart-area"),
         how_to_read(
-          shiny::p("Thin lines are observed units; the coloured line and band are the fit",
-            "for a typical unit, solid for continuous-time and dashed for",
-            "difference-in-differences, and disagreement between them means non-linear dynamics.")),
+          # The noun follows the data: units, or subjects with one series each.
+          shiny::p(shiny::textOutput(ns("fits_help"), inline = TRUE))),
         controls_row(
           # continuous outcomes are drawn on the model scale, where the switch
           # has no effect, so it is shown for count (binomial) fits only
@@ -121,6 +128,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
     ref <- shiny::reactive(levels(res()$data$treatment)[1])
     rweek <- shiny::reactive(levels(res()$data$timepoint_cat)[1])
     subject <- shiny::reactive(identical(analysis_structure(res()), "subject"))
+    output$fits_help <- shiny::renderText(fits_help_text(analysis_structure(res())))
     gauss <- shiny::reactive(is_gaussian(res()))
     output$is_gauss <- shiny::reactive(isTRUE(tryCatch(gauss(), error = function(e) FALSE)))
     shiny::outputOptions(output, "is_gauss", suspendWhenHidden = FALSE)

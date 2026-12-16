@@ -67,8 +67,7 @@ ps <- prepare_for_app(raw_s, SUBJECT_DEMO_COLS, structure = "subject",
                       treatment_ref = default_reference_arm(unique(raw_s$treatment)))
 rsj <- enrich_analysis(safe_run_analysis(ps, TRUE, structure = "subject"))
 ok(identical(attr(summary_table(rsj, "holm"), "unit"), "Subjects"), "subject data: summary table counts subjects")
-ok(grepl("n\u00a0=\u00a024 subjects", fig3_headers(rsj)$header) &&
-   grepl("(reference), n\u00a0=\u00a06 subjects", fig3_headers(rsj)$header, fixed = TRUE),
+ok(grepl("24 subjects (6\u00a0reference)", fig3_headers(rsj)$header, fixed = TRUE),
    "subject data: figure header counts subjects, reference count in words")
 f3s <- plot_figure3(rsj, "holm")
 s_strips <- unlist(lapply(2:4, function(i) as.character(f3s[[i]]$facet$params$labeller(
@@ -121,8 +120,8 @@ ok(!grepl("Holm-adjusted P", html(verdict_chips(agreement_tags(res$effects, "raw
 ## result chips read as plain words, not "arm : tag" labels
 ok(!grepl(": slope only|: DiD only|: both", vc) &&
    identical(verdict_info("Drug A", "slope only", "down", ref = "Control")$text,
-             "Drug A: lower slope than Control (slope model only)") &&
-   identical(verdict_phrase("Drug A", "both", "up"), "Drug A: higher slope than the reference (both models)") &&
+             "Drug A falls behind Control (slope model only)") &&
+   identical(verdict_phrase("Drug A", "both", "up"), "Drug A gains on the reference (both models)") &&
    !grepl("falls faster|rises faster|rises more|falls more",
           paste(verdict_phrase("Drug A", "both", "up"), verdict_phrase("Drug A", "slope only", "down"))),
    "verdict chips: plain-words phrases, relative to the reference (no absolute motion)")
@@ -130,10 +129,10 @@ e_did <- data.frame(trajectory = "T", model = "did", arm = "Combination", time =
                     log_or = c(0.1, 0.5, 0.6), p_raw = c(0.5, 0.001, 0.002),
                     p_holm = c(0.5, 0.003, 0.004), stringsAsFactors = FALSE)
 ok(identical(verdict_info("Combination", "DiD only", "up", e_did, ref = "Control")$text,
-             "Combination: gains on Control by week 6 (DiD only)") &&
-   identical(verdict_phrase("Combination", "DiD only", "up"), "Combination: gains on the reference (DiD only)") &&
+             "Combination gains on Control by week 6 (DiD model only)") &&
+   identical(verdict_phrase("Combination", "DiD only", "up"), "Combination gains on the reference (DiD model only)") &&
    identical(verdict_info("Combination", "both", "down", e_did, ref = "Control")$text,
-             "Combination: lower slope than Control (slope model) but gains on Control by week 6 (DiD)"),
+             "Combination falls behind Control (slope model) but gains on Control by week 6 (DiD model)"),
    "verdict chips: DiD-only phrase names the first significant week")
 
 ## ---- 4. DiD spelled out where a view first uses it ---------------------------

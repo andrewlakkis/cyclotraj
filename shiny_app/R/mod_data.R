@@ -8,7 +8,7 @@
 # =============================================================================
 
 FIELD_LABELS <- c(clone = "Unit (e.g. clone)", patient = "Subject (e.g. patient)",
-                  treatment = "Group (e.g. treatment arm)", timepoint = "Timepoint",
+                  treatment = "Arm (treatment group)", timepoint = "Timepoint",
                   count = "Count", total = "Total (denominator)",
                   trajectory = "Trajectory (optional)",
                   outcome = "Outcome (continuous)",
@@ -120,9 +120,9 @@ mod_data_ui <- function(id) {
             shiny::tags$input(class = "form-check-input", type = "checkbox", role = "switch",
                               checked = NA, disabled = NA, id = ns("drop_patient_locked")),
             shiny::tags$label(class = "form-check-label text-muted", `for` = ns("drop_patient_locked"),
-                              "Unit level dropped (forced)")),
+                              "No unit level (one series per subject)")),
           shiny::div(class = "small text-muted mb-2",
-            "One series per subject: a single subject random intercept is fitted.")),
+            "A single subject random intercept is fitted.")),
         shiny::conditionalPanel(gauss_js,
           shiny::tags$fieldset(class = "mb-2",
             shiny::tags$legend(class = "form-label fs-6 mb-1", "Random effects (uncorrelated)"),
@@ -392,7 +392,7 @@ mod_data_server <- function(id) {
       v <- treatment_values()
       if (!isTRUE(length(v) > 0)) return(NULL)
       ord <- arm_display_order(v, default_ref())
-      shiny::selectInput(ns("ref"), "Reference treatment",
+      shiny::selectInput(ns("ref"), "Reference arm",
                          stats::setNames(ord, arm_label(ord)), selected = default_ref())
     })
 
@@ -468,7 +468,7 @@ mod_data_server <- function(id) {
           "Column mapping incomplete:", paste(p, collapse = " "))))
       }
       r <- ref()
-      shiny::validate(shiny::need(!is.null(r), "No treatment values found."))
+      shiny::validate(shiny::need(!is.null(r), "No arm values found."))
       excl <- traj_exclude()
       out <- tryCatch(
         prepare_for_app(df, cc, structure = structure(), treatment_ref = r,
@@ -690,7 +690,7 @@ mod_datatab_server <- function(id, data, dark = shiny::reactive(FALSE), fit = NU
       # One series per subject: clone_id only repeats patient_id, so hide it.
       if (identical(data$structure(), "subject")) d$clone_id <- NULL
       d$treatment <- arm_label(as.character(d$treatment), ref)
-      cols <- list()
+      cols <- list(treatment = reactable::colDef(name = "arm"))
       if ("perc" %in% names(d)) {
         d$perc <- round(d$perc, 3)
         cols$perc <- reactable::colDef(name = "Frequency (%)")

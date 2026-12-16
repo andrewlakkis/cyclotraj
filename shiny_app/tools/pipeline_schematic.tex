@@ -142,7 +142,7 @@
 \end{scope}
 \fill[white] (2070,166) circle (49);
 \node[t, anchor=center, text=hdrC] at (2070,167) {\fDigit 3};
-\node[t, anchor=base, text=white] at (2482,191) {\fTitle Test group differences};
+\node[t, anchor=base, text=white] at (2482,191) {\fTitle Test arm differences};
 \panel{2855}{3794}{hdrD}{brdD}{4}{Report}{3334}{2951}
 
 % =====================================================================
@@ -157,7 +157,7 @@
   \draw[grid, line width=2*\px] (\x,250) -- (\x,526);
 \draw[grid, line width=2*\px, rounded corners=1pt] (18,250) rectangle (956,526);
 \begin{scope}[every node/.style={t, anchor=mid, text=tabtA}]
-  \node[anchor=mid west] at (30,281) {\fSb group};
+  \node[anchor=mid west] at (30,281) {\fSb arm};
   \node at (378,281) {\fSb subject};
   \node at (533,281) {\fSb unit};
   \node at (656,281) {\fSb time};
@@ -225,7 +225,7 @@
 \end{scope}
 % --- caption
 \node[t, anchor=base, text=capt] at (489,1322) {\fCap each unit's frequency over time,};
-\node[t, anchor=base, text=capt] at (489,1386) {\fCap within subjects, by treatment group.};
+\node[t, anchor=base, text=capt] at (489,1386) {\fCap within subjects, by treatment arm.};
 
 % =====================================================================
 % Panel 2: Fit two models
@@ -277,7 +277,7 @@
 \end{scope}
 
 % =====================================================================
-% Panel 3: Test group differences, x(OR) = 2506 + 100 log2(OR)
+% Panel 3: Test arm differences, x(OR) = 2506 + 100 log2(OR)
 % =====================================================================
 \begin{scope}[shift={(-12,0)}]
 \node[t, anchor=mid] at (2512,352) {\fS no effect};

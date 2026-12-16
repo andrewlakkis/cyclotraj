@@ -1,7 +1,7 @@
 ## Tests for the Gaussian (continuous-outcome) path. The bundled continuous
 ## example is simulated by data-raw/make_example_continuous.R: on the log scale
-## the control arm grows 0.35/week, drug_A lowers the slope by 0.30 in cluster
-## G1 (0.10 in G2) and drug_B has no effect at all.
+## the control arm grows 0.35/week, Drug A lowers the slope by 0.30 in cluster
+## G1 (0.10 in G2) and Drug B has no effect at all.
 skip_if_not_installed("lmerTest")
 
 .gcache <- new.env(parent = emptyenv())
@@ -17,7 +17,7 @@ gprep <- function(transform = "log") {
           prepare_clone_data(read_example_data("continuous"),
                              clone = "unit_id", patient = "subject_id",
                              timepoint = "week", trajectory = "cluster",
-                             treatment_ref = "ctrl", family = "gaussian",
+                             treatment_ref = "Control", family = "gaussian",
                              outcome = "volume", transform = transform))
 }
 gsub_cluster <- function(cl = "G1") {
@@ -49,7 +49,7 @@ test_that("gaussian preparation returns the outcome columns and attributes", {
   expect_identical(attr(d, "cyclotraj_transform"), list(type = "log", offset = 1))
   expect_equal(d$y, log(raw$volume + 1))
   expect_equal(d$y_raw, raw$volume)
-  expect_identical(levels(d$treatment)[1], "ctrl")
+  expect_identical(levels(d$treatment)[1], "Control")
   ## subsetting keeps the family
   expect_identical(attr(d[d$trajectory == "G1", ], "cyclotraj_family"), "gaussian")
 
@@ -159,19 +159,19 @@ test_that("joint F tests have the right df and find the simulated effect", {
   expect_equal(jd$df, c(4, 4))
   expect_true(all(is.finite(jc$den_df) & jc$den_df > 0))
   expect_true(all(is.finite(jd$den_df)))
-  expect_lt(jc$p_value[jc$treatment == "drug_A"], 0.001)
-  expect_gt(jc$p_value[jc$treatment == "drug_B"], 0.05)
-  expect_lt(jd$p_value[jd$treatment == "drug_A"], 0.001)
+  expect_lt(jc$p_value[jc$treatment == "Drug A"], 0.001)
+  expect_gt(jc$p_value[jc$treatment == "Drug B"], 0.05)
+  expect_lt(jd$p_value[jd$treatment == "Drug A"], 0.001)
   expect_equal(joint_wald(gfit("continuous", rtt = TRUE), include_baseline = TRUE)$df,
                c(2, 2))
   expect_equal(joint_wald(gfit("did", rtt = TRUE), include_baseline = TRUE)$df,
                c(5, 5))
 })
 
-test_that("slope contrasts recover the drug_A effect and carry ratio columns", {
+test_that("slope contrasts recover the Drug A effect and carry ratio columns", {
   sc <- slope_contrasts(gfit("continuous", rtt = TRUE))
-  ac <- sc[sc$contrast == "ctrl - drug_A", ]
-  ## ctrl - drug_A = +0.30 by construction
+  ac <- sc[sc$contrast == "Control - Drug A", ]
+  ## Control - Drug A = +0.30 by construction
   expect_equal(ac$estimate, 0.30, tolerance = 0.25)
   expect_lt(ac$p.value, 0.01)
   expect_equal(sc$ratio, exp(sc$estimate))
@@ -200,7 +200,7 @@ test_that("coef_table matches the model summary", {
   m <- gfit("did")
   ct <- coef_table(m)
   expect_equal(nrow(ct), 2L * 4L)
-  expect_setequal(unique(ct$arm), c("drug_A", "drug_B"))
+  expect_setequal(unique(ct$arm), c("Drug A", "Drug B"))
   expect_setequal(unique(ct$time), as.character(1:4))
   expect_equal(ct$effect, exp(ct$estimate))
   sm <- stats::coef(summary(m))
@@ -242,7 +242,7 @@ test_that("plot_trajectory returns a ggplot with the outcome-scale label", {
 test_that("run_clone_analysis runs the gaussian path end to end", {
   res <- gcached("analysis", run_clone_analysis(
     read_example_data("continuous"), clone = "unit_id", patient = "subject_id",
-    timepoint = "week", trajectory = "cluster", treatment_ref = "ctrl",
+    timepoint = "week", trajectory = "cluster", treatment_ref = "Control",
     family = "gaussian", outcome = "volume", transform = "log",
     re_unit = "slope", random_trt_time = TRUE))
   expect_s3_class(res, "cyclotraj_analysis")
@@ -262,7 +262,7 @@ test_that("single-df joint F equals the coefficient t squared", {
   m <- gfit("continuous", rtt = TRUE)
   jc <- joint_wald(m)
   sm <- stats::coef(summary(m))
-  for (a in c("drug_A", "drug_B")) {
+  for (a in c("Drug A", "Drug B")) {
     term <- paste0("treatment", a, ":timepoint_num")
     expect_equal(jc$F[jc$treatment == a], unname(sm[term, "t value"])^2,
                  tolerance = 1e-6)
@@ -293,28 +293,28 @@ test_that("ratio intervals are exp of the t interval on the log scale", {
 })
 
 test_that("slope and DiD contrast ratios point the same way", {
-  ## drug_A slows growth by construction, so ctrl over drug_A is > 1 in both
+  ## Drug A slows growth by construction, so Control over Drug A is > 1 in both
   sc <- slope_contrasts(gfit("continuous"))
   dc <- did_contrasts(gfit("did"))
-  s_ac <- sc[sc$contrast == "ctrl - drug_A", ]
-  d_ac <- dc[dc$treatments == "ctrl - drug_A" &
+  s_ac <- sc[sc$contrast == "Control - Drug A", ]
+  d_ac <- dc[dc$treatments == "Control - Drug A" &
                dc$timepoints == "timepoint_cat4 - timepoint_cat0", ]
   expect_equal(nrow(d_ac), 1L)
   expect_gt(s_ac$ratio, 1)
   expect_gt(d_ac$ratio, 1)
   ## and both are the reciprocal of coef_table's arm-over-reference effect
   cc <- coef_table(gfit("continuous"))
-  expect_equal(s_ac$ratio, 1 / cc$effect[cc$arm == "drug_A"], tolerance = 1e-6)
+  expect_equal(s_ac$ratio, 1 / cc$effect[cc$arm == "Drug A"], tolerance = 1e-6)
   cd <- coef_table(gfit("did"))
-  expect_equal(d_ac$ratio, 1 / cd$effect[cd$arm == "drug_A" & cd$time == "4"],
+  expect_equal(d_ac$ratio, 1 / cd$effect[cd$arm == "Drug A" & cd$time == "4"],
                tolerance = 1e-6)
 })
 
 test_that("an empty arm-by-week cell is refused, not silently dropped", {
   d <- gsub_cluster()
-  d <- d[!(d$treatment == "drug_B" & d$timepoint_cat == "4"), , drop = FALSE]
-  expect_error(suppressMessages(fit_did(d)), "drug_B at 4")
-  ## the continuous model is still estimable (drug_B has four timepoints)
+  d <- d[!(d$treatment == "Drug B" & d$timepoint_cat == "4"), , drop = FALSE]
+  expect_error(suppressMessages(fit_did(d)), "Drug B at 4")
+  ## the continuous model is still estimable (Drug B has four timepoints)
   expect_s4_class(suppressMessages(fit_continuous(d)), "lmerModLmerTest")
   ## predict_with_ci refuses a model that lacks a grid coefficient (fit the
   ## rank-deficient model by hand, as lme4 alone would allow)
@@ -329,7 +329,7 @@ test_that("an empty arm-by-week cell is refused, not silently dropped", {
 
 test_that("random treatment-by-time columns that are all zero are skipped", {
   d <- as.data.frame(gsub_cluster())
-  d$timepoint_num[d$treatment == "drug_B"] <- 0
+  d$timepoint_num[d$treatment == "Drug B"] <- 0
   re <- cyclotraj:::.re_terms(d, "timepoint_num", random_trt_time = TRUE)
   expect_match(re$re, ".tt_1 |", fixed = TRUE)
   expect_false(grepl(".tt_2", re$re, fixed = TRUE))

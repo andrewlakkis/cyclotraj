@@ -20,20 +20,62 @@
   // new image has loaded (or shortly after, if the source did not change).
   function showNew(e) {
     var im = e.target && e.target.querySelector && e.target.querySelector("img");
+    if (e.target && fig3[e.target.id]) { setTimeout(function () { gateCheck(e.target); }, 0); return; }
     if (!im || im.style.visibility !== "hidden") return;
     var done = false, show = function () { if (!done) { done = true; im.style.visibility = ""; } };
     im.addEventListener("load", show, {once: true});
     setTimeout(show, 600);
   }
   if (window.jQuery) window.jQuery(document).on("shiny:value", showNew);
+  // Summary figure: until an image drawn at the size of its box has arrived
+  // (first open, or new content with a new size), an image of another size
+  // is not shown; the box shows a spinner instead (.cyclo-sizing, styled in
+  // mod_figure3_ui()). After GATE_MS the image is shown whatever its size,
+  // so the figure can never stay hidden.
+  var GATE_MS = 8000;
+  function imgFits(el, im) {
+    var pr = window.devicePixelRatio || 1;
+    return Math.abs(im.naturalWidth / pr - el.clientWidth) <= 3 &&
+           Math.abs(im.naturalHeight / pr - el.clientHeight) <= 3;
+  }
+  function openGate(el) {
+    var im = el.querySelector("img");
+    if (im) im.style.visibility = "";
+    el.classList.remove("cyclo-sizing");
+    el.dataset.cycloGate = "";
+    clearTimeout(el._cycloGateTimer); el._cycloGateTimer = null;
+  }
+  function armGate(el) { el.dataset.cycloGate = "1"; gateCheck(el); }
+  function gateCheck(el) {
+    var im = el.querySelector("img");
+    var ready = im && im.getAttribute("src") && im.complete && im.naturalWidth > 0;
+    if (el.dataset.cycloGate !== "1") {
+      if (ready && im.style.visibility === "hidden") im.style.visibility = "";
+      return;
+    }
+    if (!ready) return;                       // nothing drawn yet: Shiny's busy spinner shows
+    if (imgFits(el, im)) { el.dataset.cycloShown = "1"; openGate(el); return; }
+    im.style.visibility = "hidden";
+    el.classList.add("cyclo-sizing");
+    if (!el._cycloGateTimer) el._cycloGateTimer = setTimeout(function () { openGate(el); }, GATE_MS);
+  }
+  // Image loads do not bubble: listen in the capture phase.
+  document.addEventListener("load", function (e) {
+    var im = e.target;
+    if (!im || im.tagName !== "IMG") return;
+    var el = im.closest && im.closest(".shiny-plot-output");
+    if (el && fig3[el.id]) gateCheck(el);
+  }, true);
   function nudge(el) {
     if (window.jQuery) window.jQuery(el).trigger("resize");
     window.dispatchEvent(new Event("resize"));
   }
   function fig3Height(w, nTraj, nArms) {
-    var cap = nTraj <= 2 ? 140 : 240;          // FIG3_FEW_CAP : FIG3_PANEL_CAP
-    var colW = Math.min(cap, w / Math.max(1, nTraj));
-    return Math.round(320 + 1.7 * colW + Math.max(1, nArms) * (1.05 * colW + 200));
+    var cap = nTraj <= 1 ? 110 : nTraj <= 2 ? 140 : 240;   // FIG3_ONE_CAP : FIG3_FEW_CAP : FIG3_PANEL_CAP
+    var perCol = w / Math.max(1, nTraj);
+    var colW = Math.min(cap, perCol);
+    var rowText = perCol >= 300 ? 150 : 200;   // FIG3_WIDE_COL ? FIG3_ROW_TEXT_WIDE : FIG3_ROW_TEXT
+    return Math.round(300 + 1.7 * colW + Math.max(1, nArms) * (1.05 * colW + rowText));
   }
   function applyFig3(id) {
     var s = fig3[id], el = document.getElementById(id);
@@ -45,10 +87,11 @@
     var w = avail >= 0.95 * s.min_width ? avail : s.min_width;
     var h = fig3Height(w, s.n_traj, s.n_arms);
     var wPx = (w > avail ? w + "px" : "100%"), hPx = h + "px";
-    if (el.style.width !== wPx || el.style.height !== hPx) {
-      if (s.fresh && el.style.height) hideStale(el);
-      el.style.width = wPx; el.style.height = hPx; nudge(el);
-    }
+    var resized = el.style.width !== wPx || el.style.height !== hPx;
+    if (resized) { el.style.width = wPx; el.style.height = hPx; nudge(el); }
+    // New content at a new size, or the first time the figure is shown: wait
+    // for an image of this size (gateCheck()).
+    if ((resized && s.fresh) || el.dataset.cycloShown !== "1") armGate(el);
     s.fresh = false;                          // size applied for this message
     fig3Cue(el.parentElement);
   }

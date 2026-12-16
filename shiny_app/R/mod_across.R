@@ -8,7 +8,7 @@ mod_across_ui <- function(id) {
   bslib::nav_panel("Across trajectories", icon = fontawesome::fa("layer-group"), value = "across",
     fit_gated(ns, bslib::card(full_screen = TRUE,
       bslib::card_header(fontawesome::fa("layer-group", a11y = "deco"),
-                         " How does one treatment act across trajectories?"),
+                         " How does one arm act across trajectories?"),
       bslib::card_body(
         controls_row(shiny::uiOutput(ns("arm_ui"))),
         shiny::uiOutput(ns("caption")),
@@ -31,7 +31,7 @@ mod_across_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       if (!length(a)) return(NULL)
       cur <- shiny::isolate(input$arm)
       sel <- if (isTRUE(cur %in% a)) cur else a[1]
-      shiny::selectInput(session$ns("arm"), "Treatment arm", choices = arm_choices(a, ref()),
+      shiny::selectInput(session$ns("arm"), "Arm", choices = arm_choices(a, ref()),
                          selected = sel, width = "240px")
     })
 

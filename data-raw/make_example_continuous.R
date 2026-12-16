@@ -9,17 +9,17 @@
 #
 # Design
 #   * 16 subjects (subj_01 ... subj_16), each carrying all three arms
-#     ctrl / drug_A / drug_B, with 3 units per arm: 144 units
+#     Control / Drug A / Drug B, with 3 units per arm: 144 units
 #   * weekly measurements at weeks 0-4
 #   * each subject belongs to cluster "G1" or "G2" (the trajectory analogue)
 #   * 15% of units drop out after week 3 (MCAR): their week-4 row is missing
 #
 # Model on the log scale, Y = log(volume + 1):
 #   Y = 5 + b0_subject + b0_unit
-#       + (0.35 + b1_subject + b1_unit + effect_arm + g_subject * [drug_A]) * week
+#       + (0.35 + b1_subject + b1_unit + effect_arm + g_subject * [Drug A]) * week
 #       + e
-#   effect_arm: drug_A -0.30 in G1 and -0.10 in G2; drug_B 0 (a true null)
-#   SDs: subject intercept 0.4, subject slope 0.08, subject drug_A x week 0.10,
+#   effect_arm: Drug A -0.30 in G1 and -0.10 in G2; Drug B 0 (a true null)
+#   SDs: subject intercept 0.4, subject slope 0.08, subject Drug A x week 0.10,
 #        unit intercept 0.25, unit slope 0.05, residual 0.15
 # volume = round(exp(Y) - 1, 1)
 #
@@ -31,7 +31,7 @@ set.seed(20261209, kind = "Mersenne-Twister",
          normal.kind = "Inversion", sample.kind = "Rejection")
 
 N_SUBJ <- 16L
-ARMS <- c("ctrl", "drug_A", "drug_B")
+ARMS <- c("Control", "Drug A", "Drug B")
 UNITS_PER_ARM <- 3L
 WEEKS <- 0:4
 
@@ -74,10 +74,10 @@ units <- units[order(units$unit_id), ]
 ## ---- observations ---------------------------------------------------------
 obs <- merge(units, data.frame(week = WEEKS), by = NULL)
 obs <- obs[order(obs$unit_id, obs$week), ]
-arm_effect <- ifelse(obs$treatment == "drug_A", EFFECT_A[obs$cluster],
-              ifelse(obs$treatment == "drug_B", EFFECT_B, 0))
+arm_effect <- ifelse(obs$treatment == "Drug A", EFFECT_A[obs$cluster],
+              ifelse(obs$treatment == "Drug B", EFFECT_B, 0))
 slope <- SLOPE_CTRL + obs$b1 + obs$u1 + arm_effect +
-  ifelse(obs$treatment == "drug_A", obs$g_a, 0)
+  ifelse(obs$treatment == "Drug A", obs$g_a, 0)
 Y <- INTERCEPT + obs$b0 + obs$u0 + slope * obs$week +
   stats::rnorm(nrow(obs), 0, SD_RESID)
 obs$volume <- round(exp(Y) - 1, 1)

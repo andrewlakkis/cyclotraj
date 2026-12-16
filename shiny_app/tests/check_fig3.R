@@ -111,16 +111,20 @@ ok(inherits(p_narrow, "patchwork"), "figure builds at the minimum width")
 ## ---- 4. height formula: R and www/plot_size.js agree --------------------------------
 js <- paste(readLines("shiny_app/www/plot_size.js"), collapse = "\n")
 ret <- regmatches(js, regexpr("return Math\\.round\\([^;]*;", js))
-caps <- as.numeric(regmatches(js, regexec("nTraj <= 2 \\? ([0-9.]+) : ([0-9.]+)", js))[[1]][2:3])
+caps <- as.numeric(regmatches(js, regexec("nTraj <= 1 \\? ([0-9.]+) : nTraj <= 2 \\? ([0-9.]+) : ([0-9.]+)", js))[[1]][2:4])
+rt <- as.numeric(regmatches(js, regexec("perCol >= ([0-9.]+) \\? ([0-9.]+) : ([0-9.]+)", js))[[1]][2:4])
 k <- as.numeric(regmatches(ret, gregexpr("[0-9]+(\\.[0-9]+)?", ret))[[1]])
 k <- k[k != 1]                  # drop Math.max(1, nArms)
-ok(length(k) == 4 && identical(caps, c(FIG3_FEW_CAP, FIG3_PANEL_CAP)),
-   "plot_size.js height constants parsed (panel caps as in R)")
+ok(length(k) == 3 && identical(caps, c(FIG3_ONE_CAP, FIG3_FEW_CAP, FIG3_PANEL_CAP)) &&
+   identical(rt, c(FIG3_WIDE_COL, FIG3_ROW_TEXT_WIDE, FIG3_ROW_TEXT)),
+   "plot_size.js height constants parsed (panel caps and row text as in R)")
 js_h <- function(w, nt, na) {
-  colw <- min(if (nt <= 2) caps[1] else caps[2], w / max(1, nt))
-  round(k[1] + k[2] * colw + max(1, na) * (k[3] * colw + k[4]))
+  colw <- min(if (nt <= 1) caps[1] else if (nt <= 2) caps[2] else caps[3], w / max(1, nt))
+  row_text <- if (w / max(1, nt) >= rt[1]) rt[2] else rt[3]
+  round(k[1] + k[2] * colw + max(1, na) * (k[3] * colw + row_text))
 }
-for (cfg in list(c(950, 6, 3), c(1250, 6, 2), c(900, 1, 1), c(2000, 3, 4), c(888, 2, 2), c(888, 1, 3)))
+for (cfg in list(c(950, 6, 3), c(1250, 6, 2), c(900, 1, 1), c(2000, 3, 4), c(888, 2, 2), c(888, 1, 3),
+                 c(1900, 6, 3)))
   ok(js_h(cfg[1], cfg[2], cfg[3]) == fig3_height_px(cfg[1], cfg[2], cfg[3]),
      sprintf("height formula matches plot_size.js at %s", paste(cfg, collapse = "/")))
 ok(fig3_height_px(900, 6, 3) - fig3_height_px(900, 6, 1) >= 2 * 340,
@@ -151,7 +155,7 @@ ok(!grepl('nav_hide("main_nav", "figure3"', app_txt, fixed = TRUE),
 ok(!grepl("req(!is_gaussian", ui_txt, fixed = TRUE), "the Summary figure renders for Gaussian fits")
 raw_g <- cyclotraj::read_example_data("continuous")
 g1 <- function(tf) {
-  p <- prepare_for_app(raw_g, CONTINUOUS_EXAMPLE_COLS, treatment_ref = "ctrl", family = "gaussian",
+  p <- prepare_for_app(raw_g, CONTINUOUS_EXAMPLE_COLS, treatment_ref = "Control", family = "gaussian",
                        transform = tf, offset = 1)
   p <- p[p$trajectory == "G1", , drop = FALSE]; p$trajectory <- droplevels(p$trajectory)
   enrich_analysis(safe_run_analysis(p))
@@ -200,7 +204,7 @@ ok(!grepl("log", pn[[1]]$labels$y), "negative outcome values: row A stays on a l
 # Untransformed outcome on a log axis: CI limits below the floor are cut there,
 # and the caption says so; on a linear axis, or for binomial fits, it does not.
 rz <- enrich_analysis(safe_run_analysis(prepare_for_app(raw_g, CONTINUOUS_EXAMPLE_COLS,
-        treatment_ref = "ctrl", family = "gaussian", transform = "none", offset = 1)))
+        treatment_ref = "Control", family = "gaussian", transform = "none", offset = 1)))
 ez <- fig3_data(rz, "holm")
 ok(any(ez$emm$lo < ez$floor_y), "untransformed continuous example: some CI limits fall below the log floor")
 cap_of <- function(p) gsub("[\n\u00a0]", " ", p$patches$annotation$caption)
@@ -263,13 +267,26 @@ for (w in c(420, 500, 640, 700, 820, 960, 1000, 1200)) {
 cap_txt <- gsub("[\n ]", " ", p_all$patches$annotation$caption)
 ok(!grepl("clone_id|patient_id|\\(1 \\|", cap_txt) && grepl("random intercepts for unit and subject", cap_txt),
    "Summary figure caption names the random effects in words, no model code")
+ok(grepl("Column headers: number of units (number in the reference arm).", cap_txt, fixed = TRUE),
+   "Summary figure caption says what the column-header counts are")
 ok(identical(re_words("(1 | clone_id) + (1 | patient_id)"), "Intercepts for unit and subject") &&
    identical(re_words("(1 | clone_id)", subject = TRUE), "Intercept for subject"),
    "Diagnostics random effects in words")
 ok(all(grepl("^OR ", fd$labels$label[fd$labels$sig])), "slope cell labels say OR: 'OR 0.95/wk'")
 hd1 <- as.character(p_all[[1]]$facet$params$labeller(data.frame(trajectory = names(res$trajectories)))[[1]])
-ok(!any(grepl("[0-9] reference", hd1)) && all(grepl("reference", hd1)),
-   "column headers spell out the reference count")
+ok(all(lengths(strsplit(hd1, "\n", fixed = TRUE)) <= 3) &&
+   all(grepl("^Traj [0-9]+: (contracting|peak\u00a0wk\u00a0[0-9]+)\n[0-9]+ units \\([0-9]+\u00a0ref(erence|\\.)\\)$", hd1)),
+   "column headers: two short lines, 'Traj 3: peak wk 9' and '104 units (24 ref.)'")
+hd_narrow <- as.character(plot_figure3(res, "holm", width_px = 900)[[1]]$facet$params$labeller(
+  data.frame(trajectory = names(res$trajectories)))[[1]])
+ok(all(lengths(strsplit(hd_narrow, "\n", fixed = TRUE)) <= 3) && all(grepl("ref.)", hd_narrow, fixed = TRUE)),
+   "narrow columns: column headers at most three lines, reference count kept")
+ok(identical(fig3_axis_title("ratio", 0, 400), "Ratio of geometric-mean fold changes\n(week t vs week 0, log scale)") &&
+   !grepl("-\n", fig3_axis_title("ratio", 0, 120)) &&
+   identical(fig3_axis_title("odds_ratio", 0, 600), "Ratio of odds ratios\n(week t vs week 0, log scale)"),
+   "row B y title: two lines where it fits, never broken inside 'geometric-mean'")
+ok(fig3_height_px(888, 1, 3) <= 1300 && fig3_height_px(1500, 1, 3) == fig3_height_px(888, 1, 3),
+   "1 trajectory: compact figure at any width")
 res_nc <- res
 res_nc$diagnostics$converged[res_nc$diagnostics$trajectory == "Traj 2" &
                              res_nc$diagnostics$model == "continuous"] <- FALSE

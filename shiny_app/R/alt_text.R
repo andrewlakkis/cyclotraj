@@ -6,8 +6,8 @@
 # Alt text of the Overview pipeline schematic (www/pipeline.svg).
 PIPELINE_ALT <- paste(
   "Pipeline in four steps: each unit's frequency over time within subjects, by",
-  "treatment group; two mixed models, one with time as a line and one with time by",
-  "week; each group's effect against the reference with a 95% CI; fitted curves,",
+  "treatment arm; two mixed models, one with time as a line and one with time by",
+  "week; each arm's effect against the reference with a 95% CI; fitted curves,",
   "effects and tables. Run separately for each trajectory.")
 
 ALT_TYPES <- c("heatmap", "fit_cont", "fit_did", "emm", "forest", "did_week",

@@ -1,8 +1,8 @@
 # cyclotraj explorer (Shiny app)
 
-An interactive dashboard for the `cyclotraj` pipeline. It tests whether treatment groups
+An interactive dashboard for the `cyclotraj` pipeline. It tests whether treatment arms
 differ in the longitudinal dynamics of tracked units, using two mixed models per
-trajectory group: binomial generalized linear mixed models for counts out of sample
+trajectory: binomial generalized linear mixed models for counts out of sample
 totals, or Gaussian linear mixed models for continuous measurements. T-cell clones
 tracked during cancer immunotherapy are the motivating application; any long-format
 table of counts out of sample totals, or of continuous measurements, over time fits
@@ -267,6 +267,6 @@ group simulated with no treatment effect has no significant effect).
 - The level-and-shape comparison test includes the baseline difference (see above), so a
   baseline imbalance alone can make it significant.
 - Trajectories are formed by clustering the same data that are then tested, which can
-  overstate group differences.
+  overstate arm differences.
 - Fitted curves describe a typical unit (random effects at 0), not the average over units.
 - Live fits of large uploads can take minutes; the Refit button reruns them after setting changes.

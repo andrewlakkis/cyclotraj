@@ -63,7 +63,7 @@ results_table(res)
 ## a continuous outcome, modeled on the log scale
 g <- run_clone_analysis(read_example_data("continuous"), clone = "unit_id",
                         patient = "subject_id", timepoint = "week",
-                        trajectory = "cluster", treatment_ref = "ctrl",
+                        trajectory = "cluster", treatment_ref = "Control",
                         family = "gaussian", outcome = "volume",
                         transform = "log")
 results_table(g)

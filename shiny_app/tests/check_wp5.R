@@ -13,7 +13,7 @@ ok <- function(cond, msg) {
 ## ---- helpers --------------------------------------------------------------------------
 raw <- cyclotraj::read_example_data("continuous")
 cols <- CONTINUOUS_EXAMPLE_COLS
-prep <- prepare_for_app(raw, cols, treatment_ref = "ctrl", family = "gaussian",
+prep <- prepare_for_app(raw, cols, treatment_ref = "Control", family = "gaussian",
                         transform = "log", offset = 1)
 ok(identical(attr(prep, "cyclotraj_family"), "gaussian"), "prepare_for_app: gaussian family")
 ok(all(c("y", "y_raw") %in% names(prep)) && !"perc" %in% names(prep), "prepare_for_app: y columns, no perc")
@@ -56,16 +56,16 @@ ok(all(res$omnibus$df_int[res$omnibus$model == "continuous"] == 1) &&
 e <- res$effects
 ok(nrow(e) == 2 + 8, "effects: 2 slope + 8 DiD terms")
 ok(isTRUE(all.equal(e$or, exp(e$log_or))), "effects: ratio scale (exp of the estimate)")
-sA <- e[e$model == "slope" & e$arm == "drug_A", ]
-ok(sA$or < 1 && sA$p_raw < 0.01, "drug_A slows growth in G1")
+sA <- e[e$model == "slope" & e$arm == "Drug A", ]
+ok(sA$or < 1 && sA$p_raw < 0.01, "Drug A slows growth in G1")
 tg <- agreement_tags(e)
-ok(identical(tg$direction[tg$arm == "drug_A"], "down"), "agreement direction against the null value")
-wt <- wald_table_df(res$omnibus, "G1", "ctrl")
+ok(identical(tg$direction[tg$arm == "Drug A"], "down"), "agreement direction against the null value")
+wt <- wald_table_df(res$omnibus, "G1", "Control")
 ok(all(c("F_int", "den_df_int") %in% names(wt)), "Wald table has F and Den. df")
 ok(inherits(wald_reactable(wt), "reactable"), "Wald reactable renders")
-st <- slopes_table_df(slopes_vs_ref(res$trajectories$G1, "ctrl"), "ctrl"); attr(st, "scale") <- "ratio"
+st <- slopes_table_df(slopes_vs_ref(res$trajectories$G1, "Control"), "Control"); attr(st, "scale") <- "ratio"
 ok(inherits(slopes_reactable(st), "reactable"), "slopes reactable renders on the ratio scale")
-em <- emm_table_df(res$trajectories$G1$emmeans, "ctrl")
+em <- emm_table_df(res$trajectories$G1$emmeans, "Control")
 ok("mean" %in% names(em) && all(em$mean > 0), "marginal means on the outcome scale")
 ok(eff_short("ratio") == "Ratio/wk" && eff_label("difference", "did") == "Difference in differences",
    "effect labels from cyclotraj::effect_label")
@@ -74,21 +74,21 @@ ok(identical(attr(sm, "scale"), "ratio") && grepl("Ratio/wk", latex_tabular(sm))
 
 ## plots
 hm <- heatmap_df(res, "continuous", "int")
-ok(identical(hm$glyph[hm$treatment == "drug_A"], GLYPH_DOWN), "heatmap arrow: sign(effect - null)")
+ok(identical(hm$glyph[hm$treatment == "Drug A"], GLYPH_DOWN), "heatmap arrow: sign(effect - null)")
 ok(inherits(plot_omnibus_heatmap(res), "ggplot"), "heatmap builds")
 pf <- plot_fit(droplevels(g1), res$trajectories$G1$continuous, "c", log_y = TRUE)
 ok(inherits(pf, "ggplot") && identical(pf$labels$y, "log(volume + 1)") && is.null(pf$labels$caption),
    "fit plot: model-scale label, no log floor")
-pfo <- plot_forest_vs_ref(e, "ctrl", scale = "ratio")
+pfo <- plot_forest_vs_ref(e, "Control", scale = "ratio")
 ok(inherits(pfo, "ggplot") && identical(pfo$layers[[1]]$data$xintercept, 1), "forest: vline at 1 (ratio)")
-pfd <- plot_forest_vs_ref(transform(e, or = log_or, lo = log(lo), hi = log(hi)), "ctrl", scale = "difference")
+pfd <- plot_forest_vs_ref(transform(e, or = log_or, lo = log(lo), hi = log(hi)), "Control", scale = "difference")
 ok(identical(pfd$layers[[1]]$data$xintercept, 0), "forest: vline at 0 (difference)")
 has_log_x <- function(p) any(vapply(p$scales$scales, function(s)
   "x" %in% s$aesthetics && grepl("log", s$trans$name %||% ""), logical(1)))
 ok(has_log_x(pfo) && !has_log_x(pfd), "forest: log10 x only on the ratio scales")
-ok(inherits(plot_did_by_week(e, "ctrl", scale = "ratio"), "ggplot"), "DiD-by-week builds")
+ok(inherits(plot_did_by_week(e, "Control", scale = "ratio"), "ggplot"), "DiD-by-week builds")
 ok(inherits(plot_emm(res$trajectories$G1, "Geometric mean of volume"), "ggplot"), "marginal means plot builds")
-ok(inherits(plot_arm_across(res, "drug_A"), "ggplot"), "across plot builds")
+ok(inherits(plot_arm_across(res, "Drug A"), "ggplot"), "across plot builds")
 ok(grepl("geometric-mean growth", plot_alt_text("forest", res)), "alt text uses the effect label")
 mt <- methods_text(res, list(structure = "nested", family = "gaussian"))
 ok(grepl("restricted maximum likelihood", mt) && grepl("Satterthwaite", mt) &&
@@ -117,7 +117,7 @@ shiny::testServer(app, {
                     `data-c_treatment` = "treatment", `data-c_timepoint` = "week",
                     `data-c_outcome` = "volume", `data-c_trajectory` = "cluster",
                     `data-c_time_exact` = "(none)", `data-transform` = "log",
-                    `data-offset` = 1, `data-ref` = "ctrl",
+                    `data-offset` = 1, `data-ref` = "Control",
                     `data-re_unit_slope` = TRUE, `data-re_trt_time` = TRUE)
   ok(identical(data$family(), "gaussian"), "testServer: family is gaussian")
   ok(is.null(data$settings()$guard), "testServer: percentage guard off")

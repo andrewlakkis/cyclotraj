@@ -27,11 +27,11 @@ evaluated when it is absent.
 
 The example data are **synthetic**, simulated by
 `data-raw/make_example_continuous.R`. Sixteen subjects each carry all three
-arms (`ctrl`, `drug_A`, `drug_B`) with three units per arm, measured weekly at
+arms (`Control`, `Drug A`, `Drug B`) with three units per arm, measured weekly at
 weeks 0 to 4, and about 15% of units drop out before week 4. On the log scale
-the control arm grows by 0.35 per week, `drug_A` lowers that slope by 0.30 in
-cluster `G1` (0.10 in `G2`), and `drug_B` has no effect. Each subject also has
-its own random `drug_A` effect on the slope, so the size of the treatment
+the control arm grows by 0.35 per week, `Drug A` lowers that slope by 0.30 in
+cluster `G1` (0.10 in `G2`), and `Drug B` has no effect. Each subject also has
+its own random `Drug A` effect on the slope, so the size of the treatment
 effect varies between subjects.
 
 ```{r setup}
@@ -55,7 +55,7 @@ head(raw, 3)
 
 g <- prepare_clone_data(raw, clone = "unit_id", patient = "subject_id",
                         timepoint = "week", trajectory = "cluster",
-                        treatment_ref = "ctrl", family = "gaussian",
+                        treatment_ref = "Control", family = "gaussian",
                         outcome = "volume", transform = "log")
 levels(g$treatment)      # reference (control) arm first
 effect_scale(g)          # effects are ratios of geometric means
@@ -79,8 +79,8 @@ res
 
 `results_table()` collects the joint F tests of the treatment-by-time terms
 (numerator df 1 for the slope model and 4 for the difference-in-differences
-model, Satterthwaite denominator df). As simulated, `drug_A` alters growth in
-both clusters, more strongly in `G1`, while `drug_B` does not.
+model, Satterthwaite denominator df). As simulated, `Drug A` alters growth in
+both clusters, more strongly in `G1`, while `Drug B` does not.
 
 ```{r results}
 results_table(res)
@@ -110,9 +110,9 @@ ct[, c("arm", "time", "effect", "effect_lower", "effect_upper", "p_value")]
 ## How to read the effects
 
 With `transform = "log"`, every exponentiated effect is a ratio of geometric
-means relative to the reference arm, here `ctrl`. A slope ratio of 0.74 for
-`drug_A` versus `ctrl` (the reciprocal of the 1.35 shown above for
-`ctrl - drug_A`) means that the geometric-mean volume under `drug_A`
+means relative to the reference arm, here `Control`. A slope ratio of 0.74 for
+`Drug A` versus `Control` (the reciprocal of the 1.35 shown above for
+`Control - Drug A`) means that the geometric-mean volume under `Drug A`
 grows by a factor 0.74 times that of control each week, and a
 difference-in-differences ratio of 0.29 at week 4 means that its
 geometric-mean fold change since week 0 is 29% of the control arm's; a ratio
@@ -124,7 +124,7 @@ effect can then vary between subjects and leaving that variation out treats
 units as independent replicates of the effect and overstates precision.
 
 The comparison below shows this for cluster `G1`. Without the subject-level
-terms the denominator df for the `drug_A` test are in the hundreds (the units
+terms the denominator df for the `Drug A` test are in the hundreds (the units
 are counted as replicates); with them they fall to about the number of
 subjects in the cluster (eight), which is the honest amount of replication
 for a treatment effect that varies by subject.

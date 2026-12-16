@@ -230,8 +230,8 @@ fit_gated <- function(ns, ...) shiny::tagList(
 # One-line column list for the expected upload format.
 upload_columns_line <- function(structure = "nested", family = "binomial") {
   y <- if (identical(family, "gaussian")) "outcome" else "count, total"
-  if (identical(structure, "subject")) paste0("Columns: subject, group, timepoint, ", y, ".")
-  else paste0("Columns: unit, subject, group, timepoint, ", y, " (trajectory optional).")
+  if (identical(structure, "subject")) paste0("Columns: subject, arm, timepoint, ", y, ".")
+  else paste0("Columns: unit, subject, arm, timepoint, ", y, " (trajectory optional).")
 }
 
 # The card itself, by fit state; NULL once fitted. `stale_line` adds the

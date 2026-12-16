@@ -11,17 +11,15 @@ DEFAULT_COLS <- list(clone = "clone_id", patient = "patient_alias",
 # Raw treatment code -> display label and colour (Okabe-Ito). The codes are
 # those of immune checkpoint blockade studies, plus the synthetic examples'
 # generic arms (Control, Drug A, Drug B, Combination), which take the same four
-# colours as the Overview pipeline diagram. The continuous example's codes
-# (ctrl, drug_A, drug_B) map to the same names and colours. Any other arm keeps
-# its raw name and takes a colour from arm_palette().
+# colours as the Overview pipeline diagram. Any other arm keeps its raw name
+# and takes a colour from arm_palette().
 ARM_MAP <- data.frame(
   code   = c("aCTLA-4", "aPD1", "aPD-1 (naive)", "aPD-1 naive", "Combination",
-             "Control", "Drug A", "Drug B", "ctrl", "drug_A", "drug_B"),
-  label  = c("anti-CTLA-4", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
-             "anti-PD-1 (naive)", "Combination", "Control", "Drug A", "Drug B",
              "Control", "Drug A", "Drug B"),
+  label  = c("anti-CTLA-4", "anti-PD-1 (prior ipi)", "anti-PD-1 (naive)",
+             "anti-PD-1 (naive)", "Combination", "Control", "Drug A", "Drug B"),
   colour = c("#4D4D4D", "#0072B2", "#009E73", "#009E73", "#D95F02",
-             "#4D4D4D", "#009E73", "#0072B2", "#4D4D4D", "#009E73", "#0072B2"),
+             "#4D4D4D", "#009E73", "#0072B2"),
   stringsAsFactors = FALSE
 )
 

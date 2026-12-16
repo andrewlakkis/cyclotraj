@@ -25,6 +25,15 @@ mod_figure3_ui <- function(id) {
         # that); height follows the width so the layout keeps its print aspect.
         # .fig3-wrap carries the scroll cue (edge fade and chevron buttons,
         # www/plot_size.js) shown while part of the figure is hidden.
+        # Spinners near the top of the (tall) figure box, where they are in
+        # view: Shiny's busy spinner while drawing, and .cyclo-sizing while
+        # plot_size.js holds back an image drawn at another size.
+        shiny::tags$style(shiny::HTML(sprintf(paste0(
+          "#%1$s.recalculating::after{inset:auto;top:96px;left:calc(50%% - 16px);}",
+          "#%1$s.cyclo-sizing{position:relative;}",
+          "#%1$s.cyclo-sizing::after{content:'';position:absolute;top:96px;left:calc(50%% - 16px);",
+          "width:32px;height:32px;border:4px solid var(--bs-primary);border-right-color:transparent;",
+          "border-radius:50%%;animation:.75s linear infinite spinner-border;}"), ns("plot")))),
         shiny::div(class = "fig3-wrap",
           # Zero-height sticky bar: the chevron buttons stay at mid-screen
           # beside the figure while the page scrolls.
@@ -66,13 +75,24 @@ mod_figure3_server <- function(id, fit, rule, dark = shiny::reactive(FALSE)) {
       shiny::checkboxGroupInput(session$ns("arms"), "Arms shown", choices = arm_choices(a, ref()),
                                 selected = sel, inline = TRUE)
     })
+    # Drawn while the tab is hidden too, so the controls above the figure are
+    # in place when it opens (nothing shifts the figure down after).
+    shiny::outputOptions(output, "arms_ui", suspendWhenHidden = FALSE)
     # A selection left over from another dataset (no arm still valid) falls
     # back to every arm instead of silently dropping row B.
-    arms <- shiny::reactive({
+    arms_in <- shiny::reactive({
       a <- non_ref(); v <- input$arms
       keep <- intersect(a, v)
       if (is.null(v) || !length(keep)) a else keep
     })
+    # Changes only when the arm set does: the checkboxes reporting the same
+    # arms on first showing the tab must not redraw the figure.
+    arms_rv <- shiny::reactiveVal(NULL)
+    shiny::observe({
+      v <- arms_in()
+      if (!identical(v, shiny::isolate(arms_rv()))) arms_rv(v)
+    }, priority = 100)
+    arms <- function() { a <- arms_rv(); if (is.null(a)) arms_in() else a }
     log_y <- shiny::reactive(if (is.null(input$log_y)) TRUE else isTRUE(input$log_y))
     # The log axis defaults by effect scale: off for an untransformed Gaussian
     # outcome (its marginal-mean CIs can reach below zero), on otherwise. Only

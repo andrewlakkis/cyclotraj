@@ -5,9 +5,17 @@
 # Definitions only. Returns list(go): the "Explore" button (reactive).
 # =============================================================================
 
-OVERVIEW_LEAD <- "Test whether treatment groups differ in how tracked units change over time."
-OVERVIEW_TRAJ <- paste("A trajectory is a group of units with a similar shape over time, for",
-  "example from clustering such as Cyclone; without trajectories, the whole dataset is one group.")
+OVERVIEW_LEAD <- "Test whether treatment arms differ in how tracked units change over time."
+# Cyclone: Wang et al., Cancer Cell 2024 (DOI from the paper itself).
+CYCLONE_DOI_URL <- "https://doi.org/10.1016/j.ccell.2024.08.007"
+OVERVIEW_TRAJ <- shiny::tagList(
+  "A trajectory is a group of units with a similar shape over time, for example from a",
+  "clustering method such as",
+  shiny::tags$a(href = CYCLONE_DOI_URL, target = "_blank", rel = "noopener noreferrer",
+                title = paste("Cyclone groups T-cell receptor sequences by how their frequency",
+                              "changes over time (Wang et al., Cancer Cell 2024). Opens in a new tab."),
+                "Cyclone", .noWS = "after"),
+  "; without trajectories, the whole dataset is one trajectory.")
 
 # Button in the main panel that presses the sidebar "Refit" task button,
 # so busy state and fitting logic stay in one place (mod_data / mod_fit).
