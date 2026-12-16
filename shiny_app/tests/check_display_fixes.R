@@ -1,5 +1,5 @@
 # Display fixes: table page info without a dash, Summary headings without a
-# cluster column, "All units" in reproduce.R output, readable log axes in the
+# cluster column, "All data" in reproduce.R output, readable log axes in the
 # forests, and the Fits tooltip for continuous outcomes.
 # SYNTHETIC / bundled example data only. Run from the repository root:
 #   Rscript shiny_app/tests/check_display_fixes.R
@@ -34,7 +34,7 @@ ok(identical(unname(h_ex), c("Which arms differ from the reference, by cluster",
    "Summary headings with clusters")
 one <- list(trajectories = list(all = list()))
 h_all <- summary_headings(one)
-ok(!any(grepl("cluster", h_all, ignore.case = TRUE)) && grepl("all units", h_all[["table"]]),
+ok(!any(grepl("cluster", h_all, ignore.case = TRUE)) && grepl("all data", h_all[["table"]]),
    sprintf("Summary headings without a cluster column: %s", paste(h_all, collapse = " / ")))
 ui <- as.character(mod_summary_ui("summary"))
 ok(grepl('id="summary-hm_head"', ui, fixed = TRUE) && grepl('id="summary-table_head"', ui, fixed = TRUE) &&
@@ -65,8 +65,8 @@ cc <- Filter(function(x) is.call(x) && identical(as.character(x[[1]]), "<-") &&
 ok(length(cc) == 1, "reproduce.R defines cluster_col()")
 env <- new.env(); eval(cc[[1]], env)
 d <- env$cluster_col(data.frame(trajectory = c("all", "Cluster 1"), x = 1:2))
-ok(identical(names(d), c("cluster", "x")) && identical(d$cluster, c("All units", "Cluster 1")),
-   "reproduce.R writes 'All units' for the single group, like the app's exports")
+ok(identical(names(d), c("cluster", "x")) && identical(d$cluster, c("All data", "Cluster 1")),
+   "reproduce.R writes 'All data' for the single group, like the app's exports")
 ok(identical(export_cluster_col(data.frame(trajectory = "all"))$cluster, ALL_UNITS_LABEL),
    "the app's exports write the same label")
 ok(any(grepl("omnibus_flag_estimable(omni_pkg, eff)", scr, fixed = TRUE)) &&
@@ -111,4 +111,26 @@ ok(any(grepl('update_tooltip("fits_tip"', mx, fixed = TRUE)) &&
      any(grepl("'cyclo-tip-aria'", readLines("shiny_app/www/time_unit.js"), fixed = TRUE)),
    "Explore server updates the Fits tooltip and its accessible name")
 ok(!any(grepl(dash, c(fits_tip(FALSE), fits_tip(TRUE)))), "Fits tooltips have no dashes")
+
+## ---- Heatmap colours when nothing is significant ----
+ex <- readRDS("shiny_app/data/example_fit.rds")
+ex <- if (inherits(ex, "cyclotraj_analysis")) ex else ex$analysis
+e1 <- ex; e1$effects$p_raw <- 1; e1$effects$p_holm <- 1
+hm1 <- plot_omnibus_heatmap(e1, "continuous", rule = "holm")
+fb <- ggplot2::ggplot_build(hm1)
+lim <- fb$plot$scales$get_scales("fill")$get_limits()
+ok(isTRUE(all.equal(lim, c(0, 2))), "all P = 1: colour scale runs to P = 0.01, not zero width")
+pale <- toupper(unique(fb$data[[1]]$fill))
+ok(length(pale) == 1 && pale == toupper("#EAF2F1"), "all P = 1: every tile gets the palest fill")
+hmx <- plot_omnibus_heatmap(ex, "continuous", rule = "holm")
+ok(ggplot2::ggplot_build(hmx)$plot$scales$get_scales("fill")$get_limits()[2] >= 2,
+   "example heatmap scale reaches at least P = 0.01")
+
+## ---- Across clusters tab hidden for a single group; About wording ----
+ok(any(grepl('nav_hide("main_nav", "across"', app_src, fixed = TRUE)) &&
+     any(grepl('nav_show("main_nav", "across"', app_src, fixed = TRUE)),
+   "app.R hides Across clusters for one group and shows it otherwise")
+ab <- as.character(about_panel())
+ok(!grepl("cluster-robust", ab, ignore.case = TRUE) && grepl("within subjects", ab),
+   "About limitations avoid 'cluster-robust'")
 cat("all display-fix checks passed\n")

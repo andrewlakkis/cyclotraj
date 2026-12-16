@@ -24,12 +24,12 @@ rule_phrase <- function(rule) {
   if (identical(rule, "raw")) "at unadjusted P < 0.05" else "after Holm adjustment"
 }
 
-traj_name <- function(traj) if (identical(traj, "all")) "all units" else traj
+traj_name <- function(traj) if (identical(traj, "all")) "all data" else traj
 
-# "6 clusters", "1 cluster", or "all units" when there is no cluster column.
+# "6 clusters", "1 cluster", or "all data" when there is no cluster column.
 clusters_phrase <- function(res) {
   tv <- names(res$trajectories)
-  if (identical(tv, "all")) "all units" else n_trajectories(length(tv))
+  if (identical(tv, "all")) "all data" else n_trajectories(length(tv))
 }
 
 # Dispatcher. `res` is an enriched analysis; `traj` a fitted cluster name.

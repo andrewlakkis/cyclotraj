@@ -448,7 +448,7 @@ design_reactable <- function(dc, dark = FALSE) {
   lvl_style <- function(v) switch(v,
     error = list(color = err, fontWeight = 700),
     warning = list(color = warn, fontWeight = 600), list(color = info))
-  if (!is.null(dc) && "scope" %in% names(dc)) dc$scope <- cluster_label(dc$scope)   # "all": All units
+  if (!is.null(dc) && "scope" %in% names(dc)) dc$scope <- cluster_label(dc$scope)   # "all": All data
   app_reactable(dc, page = 15, dark = dark, columns = list(
     level = reactable::colDef(name = "Level", style = lvl_style, maxWidth = 100),
     scope = reactable::colDef(name = "Scope", maxWidth = 120),

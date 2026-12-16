@@ -629,7 +629,7 @@ summary_display <- function(st) {
   out <- st[, keep, drop = FALSE]
   out[is.na(out)] <- ""
   # Shown and exported as "cluster"; the single group without a cluster
-  # column reads "All units".
+  # column reads "All data".
   out$trajectory <- cluster_label(out$trajectory)
   names(out)[names(out) == "trajectory"] <- "cluster"
   out

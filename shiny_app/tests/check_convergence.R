@@ -97,8 +97,8 @@ ok(lengths(regmatches(v_cont, gregexpr("chip-unconverged", v_cont))) == 1 &&
    grepl("continuous-time fit not converged", v_cont),
    "continuous-time fit not converged: only the slope chip is dashed")
 ok(identical(n_trajectories(1), "1 cluster") && identical(n_trajectories(6), "6 clusters") &&
-   identical(n_trajectories(1, "all"), "All units"),
-   "cluster count is singular for one; no cluster column reads All units")
+   identical(n_trajectories(1, "all"), "All data"),
+   "cluster count is singular for one; no cluster column reads All data")
 DAG <- "\u2020"
 ok(identical(nonconverged_note(ex), "") && is.null(convergence_note_ui(ex)),
    "example: no convergence note")
@@ -171,8 +171,8 @@ shiny::testServer(app, {
   ok(identical(grepl("not converged", verdict), !conv), "verdict qualified iff a model did not converge")
   ok(identical(grepl("Not converged", across), !conv), "Across note shown iff a model did not converge")
   ok(identical(grepl("1 not converged", status), !conv), "sidebar status counts non-converged trajectories")
-  ok(grepl("All units", status) && !grepl("1 cluster", status),
-     "sidebar: no cluster column reads 'All units', not '1 cluster'")
+  ok(grepl("All data", status) && !grepl("1 cluster", status),
+     "sidebar: no cluster column reads 'All data', not '1 cluster'")
   ok(identical(grepl("Not converged", output[["summary-conv_note"]]$html %||% ""), !conv),
      "Summary table note shown iff a model did not converge")
   ok(identical(grepl("Not converged", output[["figure3-caption"]]$html %||% ""), !conv),

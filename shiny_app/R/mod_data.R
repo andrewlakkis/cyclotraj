@@ -462,7 +462,7 @@ mod_data_server <- function(id) {
       epoch()
       lab <- traj_labels()
       if (!length(lab)) return(shiny::div(class = "small text-muted",
-        "No cluster column: all units are analyzed together."))
+        "No cluster column: all data are analyzed together."))
       cur_ex <- shiny::isolate(traj_exclude())
       kept <- setdiff(lab, cur_ex)
       cur_keep <- intersect(shiny::isolate(h_traj_keep()), kept)

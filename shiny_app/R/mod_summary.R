@@ -45,7 +45,7 @@ mod_summary_ui <- function(id) {
 summary_headings <- function(res = NULL) {
   all_units <- !is.null(res) && identical(as.character(names(res$trajectories)), "all")
   if (all_units) c(heat = "Which arms differ from the reference",
-                   table = "Summary (all units)")
+                   table = "Summary (all data)")
   else c(heat = "Which arms differ from the reference, by cluster",
          table = "One row per cluster")
 }

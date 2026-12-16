@@ -181,6 +181,21 @@ server <- function(input, output, session) {
   mod_figure3_server("figure3", fit, rule, dark)
   export <- mod_export_server("export", fit, rule, data$settings)
 
+  # "Across clusters" compares clusters, so it is hidden when the fit has a
+  # single group (one cluster, or no cluster column). If it is the open tab
+  # at that moment, the Summary table opens instead.
+  observe({
+    a <- tryCatch(analysis(), error = function(e) NULL)
+    if (!inherits(a, "cyclotraj_analysis")) return()
+    if (length(a$trajectories) <= 1) {
+      if (identical(isolate(input$main_nav), "across"))
+        nav_select("main_nav", "summary", session = session)
+      nav_hide("main_nav", "across", session = session)
+    } else {
+      nav_show("main_nav", "across", session = session)
+    }
+  })
+
   # The Summary figure tab stays visible for every family: Gaussian fits are
   # drawn on their own effect scale (plot_figure3()).
 

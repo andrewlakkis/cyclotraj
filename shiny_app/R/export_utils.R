@@ -49,7 +49,7 @@ stack_traj <- function(res, fun) {
 
 # Exported tables call the group column "cluster" (the app's word for it; the
 # package and the app's internals call it trajectory), and the single group
-# fitted without a cluster column ("all") reads "All units".
+# fitted without a cluster column ("all") reads "All data".
 export_cluster_col <- function(df) {
   if (is.null(df) || !is.data.frame(df) || !"trajectory" %in% names(df) ||
       "cluster" %in% names(df)) return(df)
@@ -468,7 +468,7 @@ reproduce_script <- function(settings, rule = "holm") {
     "# Notes name a timepoint as \"{pt} t\"; write it in the time unit.",
     sprintf("eff$note <- gsub(\"{pt}\", %s, eff$note, fixed = TRUE)", .dep(tu(settings_unit(settings))$pt)),
     "# The app calls the group column \"cluster\" (the package calls it trajectory).",
-    "# Without a cluster column the single group (\"all\") reads \"All units\".",
+    "# Without a cluster column the single group (\"all\") reads \"All data\".",
     "cluster_col <- function(d) {",
     "  names(d)[names(d) == \"trajectory\"] <- \"cluster\"",
     sprintf("  if (\"cluster\" %%in%% names(d)) d$cluster[as.character(d$cluster) %%in%% \"all\"] <- %s", .dep(ALL_UNITS_LABEL)),

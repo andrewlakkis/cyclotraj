@@ -314,14 +314,14 @@ HOLM_RULE_TEXT <- "Holm-adjusted within model and cluster"
 
 # Display name of the single group fitted when there is no cluster column (the
 # package labels it "all" internally).
-ALL_UNITS_LABEL <- "All units"
+ALL_UNITS_LABEL <- "All data"
 
 # reactable's default page info reads "1\u201315 of 200 rows" (an en dash, set
 # in its JavaScript); the app's text has no dashes, so every table gets
 # "1 to 15 of 200 rows" (app.R sets this as the reactable.language option).
 REACTABLE_PAGE_INFO <- "{rowStart} to {rowEnd} of {rows} rows"
 app_reactable_lang <- function() reactable::reactableLang(pageInfo = REACTABLE_PAGE_INFO)
-# Display names of cluster labels: "all" (no cluster column) reads "All units".
+# Display names of cluster labels: "all" (no cluster column) reads "All data".
 cluster_label <- function(x) {
   x <- as.character(x)
   x[x %in% "all"] <- ALL_UNITS_LABEL
@@ -339,7 +339,7 @@ app_wording <- function(msg) {
   gsub("Trajectory", "Cluster", msg, fixed = TRUE)
 }
 
-# "1 cluster", "6 clusters"; "All units" when the only group is "all" (no
+# "1 cluster", "6 clusters"; "All data" when the only group is "all" (no
 # cluster column), given its `labels`.
 n_trajectories <- function(n, labels = NULL) {
   if (identical(as.character(labels), "all")) return(ALL_UNITS_LABEL)

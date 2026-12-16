@@ -387,9 +387,12 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
   lo <- if (dark) "#25302F" else "#EAF2F1"
   hi <- if (dark) "#5CC8BA" else .teal
   # Tile text: whichever of the two inks contrasts more with the tile's fill.
-  top <- max(d$neglogp, na.rm = TRUE)
-  fills <- scales::seq_gradient_pal(lo, hi)(
-    if (is.finite(top) && top > 0) pmin(1, pmax(0, d$neglogp / top)) else rep(0, nrow(d)))
+  # Colour scale from P = 1 (palest) to the smallest P shown, but never
+  # shorter than P = 0.01: when nothing is significant (e.g. every P = 1) a
+  # zero-width scale would paint every tile the middle shade.
+  top <- suppressWarnings(max(d$neglogp, na.rm = TRUE))
+  fill_hi <- max(if (is.finite(top)) top else 0, 2)
+  fills <- scales::seq_gradient_pal(lo, hi)(pmin(1, pmax(0, d$neglogp / fill_hi)))
   inks <- c(if (dark) "#0E1414" else "white", ink_col(dark))
   txt_col <- vapply(seq_len(nrow(d)), function(i) {
     if (is.na(fills[i])) return(inks[2])
@@ -404,7 +407,7 @@ plot_omnibus_heatmap <- function(res, model = "continuous", test = "int",
                        linetype = ifelse(d$unconv[d$sig], "dashed", "solid"))) +
     ggplot2::geom_text(ggplot2::aes(label = .data$lab), size = 3.2, lineheight = 0.95,
                        colour = txt_col) +
-    ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, NA),
+    ggplot2::scale_fill_gradient(low = lo, high = hi, limits = c(0, fill_hi),
                                  name = sprintf("stronger evidence\n(-log10 %s)", p_head)) +
     ggplot2::scale_y_discrete(labels = cluster_label) +
     ggplot2::labs(x = sprintf("Arm versus %s", arm_label(ref, ref)), y = NULL,

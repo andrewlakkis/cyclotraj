@@ -124,7 +124,7 @@ clone x patient x week). Fields, mapped in the sidebar after upload:
 | Count | cells of this unit in the sample (whole numbers) |
 | Total (denominator) | all cells measured in that sample |
 | Outcome (Gaussian only) | a continuous measurement, mapped in place of Count and Total |
-| Cluster (optional) | a cluster label (column names recognized: k, trajectory, traj, cluster, and group when another column is the arm); models are fitted within each label. Without one, all units are analyzed together and the single group reads "All units" |
+| Cluster (optional) | a cluster label (column names recognized: k, trajectory, traj, cluster, and group when another column is the arm); models are fitted within each label. Without one, all units are analyzed together and the single group reads "All data" |
 
 CSV, TSV/TXT and Excel files are accepted (up to 100 MB). Column names are
 guessed (case insensitive, with synonyms) and the column-mapping panel opens after each
@@ -267,7 +267,7 @@ group simulated with no treatment effect has no significant effect).
 
 - Treatment is assigned per subject and there are few subjects per arm; the subject
   variance is often estimated at or near 0 (it is on every fit of the example), so Wald
-  P values may be optimistic. No cluster-robust or small-sample correction is applied.
+  P values may be optimistic. No robust variance for within-subject correlation and no small-sample correction is applied.
 - The level-and-shape comparison test includes the baseline difference (see above), so a
   baseline imbalance alone can make it significant.
 - Clusters are formed by clustering the same data that are then tested, which can

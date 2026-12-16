@@ -175,7 +175,7 @@ mod_explore_server <- function(id, fit, rule, data = NULL, dark = shiny::reactiv
       if (!length(av)) return(note("No cluster could be fitted."))
       if (!"trajectory" %in% names(r$data))
         return(note(label_tip(ALL_UNITS_LABEL,
-          "No cluster column; all units are analyzed together.")))
+          "No cluster column; all data are analyzed together.")))
       cur <- shiny::isolate(selected())
       shiny::div(class = "explore-traj-row",
         shiny::tags$label(class = "form-label fw-bold mb-0", `for` = ns("traj"),

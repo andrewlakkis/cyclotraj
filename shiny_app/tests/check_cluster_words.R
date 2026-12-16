@@ -150,9 +150,9 @@ ok(eh[1] == "cluster" && file.exists(file.path(tmp, "tables", "failed_clusters.c
 ok(identical(export_names(res$effects[1:2, ], res)$cluster, c("Cluster 1", "Cluster 1")),
    "Explore CSV downloads name the column 'cluster'")
 
-## ---- 5. no cluster column: the single group reads "All units" ---------------------
-ok(identical(cluster_label(c("all", "Cluster 2")), c("All units", "Cluster 2")), "cluster_label")
-ok(identical(n_trajectories(1, "all"), "All units") && identical(n_trajectories(1, "G1"), "1 cluster") &&
+## ---- 5. no cluster column: the single group reads "All data" ---------------------
+ok(identical(cluster_label(c("all", "Cluster 2")), c("All data", "Cluster 2")), "cluster_label")
+ok(identical(n_trajectories(1, "all"), "All data") && identical(n_trajectories(1, "G1"), "1 cluster") &&
      identical(n_trajectories(3), "3 clusters"), "cluster counts")
 sraw <- utils::read.csv("shiny_app/data/example_subject_level.csv", stringsAsFactors = FALSE)
 sp <- prepare_for_app(sraw, SUBJECT_DEMO_COLS, structure = "subject",
@@ -160,22 +160,22 @@ sp <- prepare_for_app(sraw, SUBJECT_DEMO_COLS, structure = "subject",
 rs <- enrich_analysis(safe_run_analysis(sp, TRUE, structure = "subject"))
 ok(identical(names(rs$trajectories), "all"), "no cluster column: one internal group 'all'")
 ssd <- summary_display(summary_table(rs, "holm"))
-ok(identical(ssd$cluster, "All units"), "summary table row reads All units")
+ok(identical(ssd$cluster, "All data"), "summary table row reads All data")
 hm <- plot_omnibus_heatmap(rs, "continuous", width_px = NULL)
-ok(identical(ggplot2::ggplot_build(hm)$layout$panel_params[[1]]$y$get_labels(), "All units"),
-   "heatmap row reads All units")
+ok(identical(ggplot2::ggplot_build(hm)$layout$panel_params[[1]]$y$get_labels(), "All data"),
+   "heatmap row reads All data")
 hdr <- fig3_headers(rs)
-ok(grepl("^All units: ", fig3_header_text(hdr$trajectory, hdr$direction, hdr$n_units, hdr$n_ref,
+ok(grepl("^All data: ", fig3_header_text(hdr$trajectory, hdr$direction, hdr$n_units, hdr$n_ref,
                                           "Control", "subject")),
-   "Summary figure column header reads All units")
-ok(grepl("across all units", plot_figure3(rs, "holm")$patches$annotation$title, fixed = TRUE),
-   "Summary figure title: across all units")
-ok(grepl("for all units", plot_alt_text("fit_cont", rs, "all", "holm")) &&
-     !grepl("all data|1 cluster", plot_alt_text("heatmap", rs, rule = "holm")),
-   "alt text: all units")
-ok(identical(unique(export_tables(rs)$effects_vs_ref$cluster), "All units"), "exports: All units")
-ok(any(grepl("^fitted clusters: All units$", settings_lines(list(source = "subject_demo",
-   cols = SUBJECT_DEMO_COLS), rs, "holm"))), "settings: fitted clusters: All units")
+   "Summary figure column header reads All data")
+ok(grepl("across all data", plot_figure3(rs, "holm")$patches$annotation$title, fixed = TRUE),
+   "Summary figure title: across all data")
+ok(grepl("for all data", plot_alt_text("fit_cont", rs, "all", "holm")) &&
+     !grepl("All data|1 cluster", plot_alt_text("heatmap", rs, rule = "holm")),
+   "alt text: all data")
+ok(identical(unique(export_tables(rs)$effects_vs_ref$cluster), "All data"), "exports: All data")
+ok(any(grepl("^fitted clusters: All data$", settings_lines(list(source = "subject_demo",
+   cols = SUBJECT_DEMO_COLS), rs, "holm"))), "settings: fitted clusters: All data")
 mt <- methods_text(rs, list(source = "subject_demo"), "holm")
 ok(!grepl("cluster", mt) && grepl("The analyzed data comprised", mt) && !grepl("analysed", mt),
    "Methods: no cluster sentence without a cluster column, US spelling")
@@ -206,13 +206,13 @@ shiny::testServer(app, {
   ok(grepl("6 clusters", output[["fit-status"]]$html), "sidebar status: 6 clusters")
   session$setInputs(`data-source` = "subject_demo")
   session$setInputs(`data-fit` = 1)
-  ok(grepl("All units", output[["explore-traj_ui"]]$html) &&
+  ok(grepl("All data", output[["explore-traj_ui"]]$html) &&
        !grepl("One trajectory|1 cluster", output[["explore-traj_ui"]]$html),
-     "Explore without a cluster column: All units")
-  ok(grepl("All units", output[["fit-status"]]$html) && !grepl("1 cluster", output[["fit-status"]]$html),
-     "sidebar status without a cluster column: All units")
+     "Explore without a cluster column: All data")
+  ok(grepl("All data", output[["fit-status"]]$html) && !grepl("1 cluster", output[["fit-status"]]$html),
+     "sidebar status without a cluster column: All data")
   vh <- output[["datatab-validation"]]$html
-  ok(grepl("Clusters", vh) && grepl("All units", vh) && !grepl("Trajector", vh),
-     "validation card: Clusters, All units")
+  ok(grepl("Clusters", vh) && grepl("All data", vh) && !grepl("Trajector", vh),
+     "validation card: Clusters, All data")
 })
 cat("all cluster-wording checks passed\n")

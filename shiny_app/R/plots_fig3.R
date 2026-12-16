@@ -43,7 +43,7 @@ fig3_headers <- function(res) {
 }
 
 # Column header text, two or three short lines: "Cluster 3: peak wk 9" (or
-# "Cluster 1: contracting"; "All units: ..." without a cluster column), then the counts "104 units (24 reference)".
+# "Cluster 1: contracting"; "All data: ..." without a cluster column), then the counts "104 units (24 reference)".
 # form 1 is the full text; narrower columns take the first form that fits
 # (plot_figure3()): 2 abbreviates "(24 ref.)", 3 also puts the pattern on its
 # own line, 4 also drops the noun ("104 (24 ref.)"). Non-breaking spaces keep
