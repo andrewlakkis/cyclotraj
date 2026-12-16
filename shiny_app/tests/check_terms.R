@@ -50,7 +50,7 @@ ok(identical(re_label("nested", FALSE), "Random intercepts: unit and subject") &
 dc <- design_check(res$data)
 ok(any(grepl("18 subjects", dc$message)) && !any(grepl("clone|patient", dc$message)),
    "design check counts subjects")
-ok(grepl("Typical-unit", FREQ_YLAB) && grepl("Typical-unit", html(emm_reactable(emm_table_df(tr1$emmeans, REF)))),
+ok(grepl("typical unit", FREQ_YLAB) && grepl("typical unit", html(emm_reactable(emm_table_df(tr1$emmeans, REF)))),
    "y axis and marginal-means table say typical unit")
 ok(identical(attr(summary_table(res, "holm"), "unit"), "Units"), "summary table counts units")
 ok(!grepl("clone|patient", plot_alt_text("fit_cont", res, "Traj 1", "holm"), ignore.case = TRUE),

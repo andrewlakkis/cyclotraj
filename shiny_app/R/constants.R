@@ -219,7 +219,7 @@ fmt_ci <- function(lo, hi) {
 }
 
 # Significance rule metadata.
-SIG_RULES <- c("Holm within model and trajectory" = "holm",
+SIG_RULES <- c("Holm-adjusted" = "holm",
                "Unadjusted" = "raw")
 rule_label <- function(rule) {
   if (identical(rule, "raw")) "unadjusted P < 0.05" else "Holm P < 0.05"
@@ -263,8 +263,8 @@ PATIENT_RE_NOTE <- paste(
   "Subject random effect estimated at about 0; with treatment assigned per",
   "subject, P values may be optimistic.")
 
-FREQ_YLAB <- "Typical-unit frequency (%)\n(random effects at 0)"
-SUBJECT_FREQ_YLAB <- "Typical-subject frequency (%)\n(random effects at 0)"
+FREQ_YLAB <- "Fitted frequency (%),\ntypical unit"
+SUBJECT_FREQ_YLAB <- "Fitted frequency (%),\ntypical subject"
 
 # Words for the tracked unit: units when they are nested in subjects (the UI
 # says unit and subject throughout, whatever the data hold), subjects when each

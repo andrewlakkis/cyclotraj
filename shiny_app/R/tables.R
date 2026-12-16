@@ -312,7 +312,7 @@ emm_reactable <- function(df, unit = "unit", dark = FALSE, label = NULL) {
       hi = num_coldef("95% CI upper", 3))))
   app_reactable(df, dark = dark, columns = list(
     Week = reactable::colDef(align = "right"),
-    pct = num_coldef(sprintf("Typical-%s frequency (%%)", unit), 4),
+    pct = num_coldef(sprintf("Fitted frequency (%%), typical %s", unit), 4),
     lo = num_coldef("95% CI lower (%)", 4),
     hi = num_coldef("95% CI upper (%)", 4)))
 }

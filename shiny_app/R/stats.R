@@ -351,7 +351,8 @@ summary_table <- function(res, rule = "holm") {
   eff <- apply_rule(res$effects, rule)
   tags <- agreement_tags(res$effects, rule)
   om <- res$omnibus
-  out <- data.frame(trajectory = hdr$trajectory, pattern = hdr$direction,
+  out <- data.frame(trajectory = hdr$trajectory, pattern = ifelse(hdr$direction == "Contracting", "Contracting",
+                                     sub("^Expanding, p", "P", hdr$direction)),
                     clones_total = hdr$n_units, clones_ref = hdr$n_ref,
                     stringsAsFactors = FALSE)
   for (a in arms) {
